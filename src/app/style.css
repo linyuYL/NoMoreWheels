@@ -324,6 +324,61 @@ summary {
 .Unknown summary {
   color: #716e66;
 }
+.result-meta,
+.result-meta small {
+  font-size: 13px;
+  color: #706c62;
+}
+.result-meta p {
+  margin: 2px 0;
+}
+.requirement,
+.presets {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.requirement {
+  position: relative;
+}
+.remove-tag {
+  position: absolute;
+  right: -5px;
+  top: -7px;
+  width: 21px;
+  height: 21px;
+  padding: 0;
+  border-radius: 50%;
+  background: #37342e;
+  color: white;
+  font-size: 16px;
+}
+.remove-tag:hover {
+  background: #ae4308;
+}
+@media (hover: hover) and (pointer: fine) {
+  .requirement:not(:hover):not(:focus-within) .remove-tag {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+.presets {
+  flex-wrap: wrap;
+  margin-top: 12px;
+  padding: 10px;
+  background: #f3eee3;
+  border-radius: 14px;
+}
+.presets button {
+  background: #fffdf8;
+  border: 1px solid #dad6ca;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+.presets button:enabled:hover {
+  background: #fff1ce;
+  border-color: #d98211;
+}
 .tags input:not([type="checkbox"]) {
   border: 0;
   background: none;

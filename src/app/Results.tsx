@@ -24,6 +24,17 @@ export function Results({
 }) {
   const [needs, set] = useState(r.needs),
     [msg, notify] = useState("");
+  const [choosing, choose] = useState(false);
+  const presets = [
+    "Free",
+    "Open source",
+    "Offline",
+    "Windows",
+    "macOS",
+    "Linux",
+    "Android",
+    "Chinese",
+  ];
   const labels: Record<string, string> = {
     Use: "直接使用",
     Combine: "组合使用",
@@ -38,6 +49,7 @@ export function Results({
     Unavailable: "不可用",
     Timeout: "超时",
     Windows: "Windows",
+    Chinese: "中文支持",
     Free: "免费",
     "Open source": "开源",
     Offline: "离线",
@@ -126,34 +138,37 @@ export function Results({
       <h2>
         {tr(r.decision)} {r.picks.join(" + ")}
       </h2>
+      <div className="result-meta">
+        <small>
+          {r.cached && t("Cached result · ", "缓存结果 · ")}
+          {Object.entries(r.status)
+            .map(([k, v]) => k + " " + tr(v))
+            .join(" · ")}{" "}
+          · {t("Selected official excerpts", "精选官方摘录")}
+        </small>
+        {r.model.proof && <NebiusModelBadge proof={r.model.proof} />}
+        {r.model.state !== "Nebius" && (
+          <p>
+            <small>
+              {t(
+                "Rule-based analysis · Nebius off or unavailable",
+                "规则分析 · Nebius 已关闭或不可用",
+              )}
+            </small>
+          </p>
+        )}
+      </div>
       <p>{reasons[r.decision]}</p>
-      <small>
-        {r.cached && t("Cached result · ", "缓存结果 · ")}
-        {Object.entries(r.status)
-          .map(([k, v]) => k + " " + tr(v))
-          .join(" · ")}{" "}
-        · {t("Selected official excerpts", "精选官方摘录")}
-      </small>
-      {r.model.proof && <NebiusModelBadge proof={r.model.proof} />}
-      {r.model.state !== "Nebius" && (
-        <p>
-          <small>
-            {t(
-              "Rule-based analysis · Nebius off or unavailable",
-              "规则分析 · Nebius 已关闭或不可用",
-            )}
-          </small>
-        </p>
-      )}
       <h3>
         {t("Requirements", "需求条件")} ·{" "}
         {t("Checked = required", "勾选为必选")}
       </h3>
       <div className="tags">
         {needs.map((n, i) => (
-          <label key={i}>
+          <div className="requirement" key={i}>
             <input
               type="checkbox"
+              aria-label={t("Required: ", "必选 ") + tr(n.term)}
               checked={n.required}
               disabled={!i}
               onChange={() =>
@@ -177,10 +192,23 @@ export function Results({
                 )
               }
             />
-          </label>
+            <button
+              className="remove-tag"
+              aria-label={t("Remove ", "移除 ") + tr(n.term)}
+              onClick={() =>
+                set(
+                  needs
+                    .filter((_, j) => j !== i)
+                    .map((v, j) => (j ? v : { ...v, required: true })),
+                )
+              }
+            >
+              ×
+            </button>
+          </div>
         ))}
         {needs.length < 20 && (
-          <button onClick={() => set([...needs, { term: "", required: true }])}>
+          <button aria-expanded={choosing} onClick={() => choose(!choosing)}>
             + {t("Add", "添加")}
           </button>
         )}
@@ -191,6 +219,35 @@ export function Results({
           {t("Search again", "重新检索")} ↗
         </button>
       </div>
+      {choosing && needs.length < 20 && (
+        <div className="presets">
+          {presets.map((term) => {
+            const selected = needs.some(
+              (n) =>
+                n.term.trim().toLowerCase() === term.toLowerCase() ||
+                n.term.trim() === labels[term],
+            );
+            return (
+              <button
+                key={term}
+                disabled={selected}
+                onClick={() => set([...needs, { term, required: true }])}
+              >
+                {selected ? "✓ " : "+ "}
+                {tr(term)}
+              </button>
+            );
+          })}
+          <button
+            onClick={() => {
+              set([...needs, { term: "", required: true }]);
+              choose(false);
+            }}
+          >
+            + {t("Custom", "自定义")}
+          </button>
+        </div>
+      )}
       {r.rows.length > 0 && (
         <>
           <h3>
