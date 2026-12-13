@@ -12,6 +12,8 @@ test("partial credit, stable ties and mandatory conflicts at zero weight", () =>
     { url: "c", conflict: false, score: 50 },
     { url: "a", conflict: true, score: 100 },
   ]);
-  expect(rows.map(r => r.url)).toEqual(["a", "b", "c"]);
-  expect(simulate(rows, [false, false], [0, 0]).every(r => r.score === null)).toBe(true);
+  expect(rows.map((r) => r.url)).toEqual(["a", "b", "c"]);
+  expect(
+    simulate(rows, [false, false], [0, 0]).every((r) => r.score === null),
+  ).toBe(true);
 });
