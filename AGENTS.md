@@ -1,0 +1,1 @@
+Work only inside NoMoreWheels. Communicate in Chinese. Use English identifiers and docs. Never bulk delete. Require explicit approval for spending, pushing, publishing or submitting. Keep private feedback and keys outside Git. Test live sources separately from fixtures.
