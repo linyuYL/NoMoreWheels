@@ -223,7 +223,7 @@ footer {
   font-weight: 500;
 }
 .examples button:hover,
-.tags button:hover {
+.tags > button:hover {
   border-color: #d98211;
   background: #fff1ce;
 }
@@ -354,7 +354,7 @@ summary {
   font-size: 16px;
 }
 .remove-tag:hover {
-  background: #ae4308;
+  background: #dc2626;
 }
 @media (hover: hover) and (pointer: fine) {
   .requirement:not(:hover):not(:focus-within) .remove-tag {
