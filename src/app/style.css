@@ -280,50 +280,6 @@ h2 {
   letter-spacing: -1px;
   margin: 10px 0;
 }
-.scroll {
-  overflow: auto;
-  border: 1px solid #d9d3c6;
-  border-radius: 12px;
-  background: white;
-}
-table {
-  border-collapse: collapse;
-  width: 100%;
-  font-size: 14px;
-  text-align: left;
-}
-th,
-td {
-  padding: 14px;
-  min-width: 165px;
-  max-width: 255px;
-  vertical-align: top;
-  border-bottom: 1px solid #eee9df;
-}
-th {
-  background: #f4f0e6;
-}
-th small {
-  display: block;
-  font-weight: 400;
-}
-summary {
-  cursor: pointer;
-  font-weight: bold;
-}
-.Supported summary {
-  color: #197254;
-}
-.Partial summary {
-  color: #985800;
-}
-.Unsupported {
-  background: #ffddd8;
-  color: #a1210d;
-}
-.Unknown summary {
-  color: #716e66;
-}
 .result-meta,
 .result-meta small {
   font-size: 13px;
@@ -500,16 +456,6 @@ summary {
   }
   footer button {
     padding-left: 0;
-  }
-  th,
-  td {
-    min-width: 135px;
-    padding: 9px;
-  }
-  th:first-child {
-    min-width: 96px;
-    position: sticky;
-    left: 0;
   }
   h2 {
     font-size: 23px;

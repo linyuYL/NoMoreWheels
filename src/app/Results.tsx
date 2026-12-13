@@ -1,3 +1,4 @@
+import { InteractiveMatrix } from "./InteractiveMatrix";
 import { useState } from "react";
 import type { Report } from "./api/search/route";
 import type { Need } from "../lib/decision";
@@ -256,64 +257,13 @@ export function Results({
               "需求矩阵 · 点击状态查看原文",
             )}
           </h3>
-          <div className="scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>{t("Feature", "功能")}</th>
-                  {r.rows.map((x) => (
-                    <th key={x.url}>
-                      <a
-                        target="_blank"
-                        rel="noreferrer"
-                        href={x.url}
-                        onClick={() => event("solution_opened")}
-                      >
-                        {x.name} ↗
-                      </a>
-                      <small>
-                        {x.source} {x.stars !== undefined && "★ " + x.stars}{" "}
-                        {x.license} {x.updated}
-                      </small>
-                      {x.official && (
-                        <a target="_blank" rel="noreferrer" href={x.official}>
-                          {t("Website", "网站")} ↗
-                        </a>
-                      )}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {r.needs.map((n, i) => (
-                  <tr key={i}>
-                    <th>
-                      {tr(n.term)} {n.required ? "*" : ""}
-                    </th>
-                    {r.rows.map((x) => (
-                      <td key={x.url} className={x.cells[i]}>
-                        <details>
-                          <summary>{tr(x.cells[i])}</summary>
-                          <p>
-                            {x.excerpt || t("No description", "暂无描述")}{" "}
-                            {x.license}
-                          </p>
-                          <a href={x.url} target="_blank" rel="noreferrer">
-                            {x.source} · {x.date} ↗
-                          </a>
-                          <button
-                            onClick={() => feedback("incorrect", x.source)}
-                          >
-                            {t("Flag mismatch", "标记误判")}
-                          </button>
-                        </details>
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <InteractiveMatrix
+            report={r}
+            t={t}
+            translateTerm={tr}
+            onOpen={() => event("solution_opened")}
+            onFlag={(source) => feedback("incorrect", source)}
+          />
           <p>
             <small>
               {t(

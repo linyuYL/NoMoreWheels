@@ -1,0 +1,405 @@
+.matrix {
+  --ivory: #f4efdf;
+  --paper: #fbf8ef;
+  --ink: #1c2520;
+  --muted: #6f756b;
+  --line: #d8d0bd;
+  --amber: #d9902f;
+  font-size: 14px;
+}
+.matrix .eyebrow {
+  color: var(--amber);
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  font-weight: 800;
+  margin: 0 0 10px;
+}
+.matrix .control,
+.matrix .reset,
+.matrix .drawer-actions button {
+  border: 1px solid var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+  padding: 10px 14px;
+  font: inherit;
+  cursor: pointer;
+}
+.matrix .toolbar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 0 12px;
+  flex-wrap: wrap;
+}
+.matrix .control {
+  background: transparent;
+  color: var(--ink);
+  border-color: var(--line);
+}
+.matrix .control.is-sorted,
+.matrix .control:hover {
+  background: var(--amber);
+  border-color: var(--amber);
+  color: var(--ink);
+}
+.matrix .reset {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  text-decoration: underline;
+  padding: 6px;
+}
+.matrix .toolbar-spacer {
+  flex: 1;
+}
+.matrix .switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.matrix .switch input {
+  position: absolute;
+  opacity: 0;
+}
+.matrix .switch-track {
+  width: 30px;
+  height: 17px;
+  background: #c8c1b0;
+  border-radius: 10px;
+  position: relative;
+}
+.matrix .switch-track:after {
+  content: "";
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  top: 3px;
+  left: 3px;
+  background: white;
+  border-radius: 50%;
+  transition: 0.2s;
+}
+.matrix .switch input:checked + .switch-track {
+  background: var(--amber);
+}
+.matrix .switch input:checked + .switch-track:after {
+  left: 16px;
+}
+.matrix .legend {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  flex-wrap: wrap;
+  color: var(--muted);
+  font-size: 12px;
+  margin-bottom: 16px;
+}
+.matrix .legend > span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.matrix .legend-note {
+  margin-left: auto;
+}
+.matrix .status-dot {
+  display: inline-grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 900;
+}
+.matrix .good {
+  background: #c9dfb8;
+  color: #24562c;
+}
+.matrix .partial {
+  background: #f3d297;
+  color: #75500f;
+}
+.matrix .bad {
+  background: #e9b7a9;
+  color: #812e25;
+}
+.matrix .unknown {
+  background: #d8d7cf;
+  color: #596057;
+}
+.matrix .notice {
+  border-left: 3px solid var(--amber);
+  background: #eee7d6;
+  padding: 11px 14px;
+  margin: 8px 0 16px;
+  color: #5b584c;
+}
+.matrix .table-frame {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+.matrix table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+  table-layout: fixed;
+}
+.matrix th,
+.matrix td {
+  border-bottom: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  padding: 12px 14px;
+  text-align: left;
+  vertical-align: middle;
+}
+.matrix thead th {
+  background: #e9e1cd;
+  height: 70px;
+  vertical-align: bottom;
+}
+.matrix tbody tr:last-child th,
+.matrix tbody tr:last-child td {
+  border-bottom: 0;
+}
+.matrix .feature-col {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: var(--ivory);
+  width: 155px;
+}
+.matrix thead .feature-col {
+  z-index: 3;
+}
+.matrix .feature-col small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  margin-top: 5px;
+}
+.matrix .feature-col .required {
+  display: inline-block;
+  font-style: normal;
+  color: #8b5a10;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin-left: 7px;
+}
+.matrix .candidate-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 7px;
+}
+.matrix .candidate-head a {
+  color: var(--ink);
+  font-weight: 800;
+  text-decoration: none;
+}
+.matrix .candidate-head a:hover {
+  text-decoration: underline;
+}
+.matrix th small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.matrix .hide-button,
+.matrix .close {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 18px;
+  padding: 0;
+}
+.matrix .cell-button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  padding: 3px;
+  text-align: left;
+  width: 100%;
+}
+.matrix .cell-button:hover span {
+  text-decoration: underline;
+  text-decoration-color: var(--amber);
+  text-underline-offset: 3px;
+}
+.matrix .empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+  padding: 42px;
+  text-align: center;
+  border: 1px dashed var(--line);
+  color: var(--muted);
+}
+.matrix .empty strong {
+  color: var(--ink);
+  font:
+    22px Georgia,
+    serif;
+}
+.matrix .hidden-list {
+  font-size: 12px;
+  color: var(--muted);
+  padding: 13px 0;
+}
+.matrix .hidden-list button {
+  border: 0;
+  background: none;
+  color: var(--ink);
+  text-decoration: underline;
+  cursor: pointer;
+  margin-left: 8px;
+}
+.matrix .drawer {
+  position: fixed;
+  z-index: 10;
+  right: 0;
+  top: 0;
+  height: 100dvh;
+  width: min(440px, 100vw);
+  background: var(--paper);
+  box-shadow: -12px 0 40px #1c252033;
+  padding: 28px;
+  outline: none;
+  overflow: auto;
+}
+.matrix .drawer-top {
+  display: flex;
+  justify-content: space-between;
+}
+.matrix .drawer h2 {
+  font:
+    700 30px/1.05 Georgia,
+    serif;
+  letter-spacing: -0.04em;
+  margin: 48px 0 20px;
+}
+.matrix .drawer h2 span {
+  color: var(--amber);
+}
+.matrix .drawer-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: bold;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  padding: 14px 0;
+}
+.matrix .excerpt {
+  font:
+    18px/1.45 Georgia,
+    serif;
+  margin: 24px 0 30px;
+}
+.matrix .drawer dl {
+  border-top: 1px solid var(--line);
+  margin: 0;
+}
+.matrix .drawer dl div {
+  display: flex;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  padding: 10px 0;
+  font-size: 12px;
+}
+.matrix .drawer dt {
+  color: var(--muted);
+}
+.matrix .drawer dd {
+  margin: 0;
+  text-align: right;
+}
+.matrix .drawer-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 25px;
+}
+.matrix .drawer-actions a,
+.matrix .drawer-actions button {
+  padding: 10px 12px;
+  font: inherit;
+  cursor: pointer;
+}
+.matrix .drawer-actions a {
+  background: var(--amber);
+  color: var(--ink);
+  text-decoration: none;
+}
+.matrix .drawer-actions button {
+  background: transparent;
+  border: 1px solid var(--line);
+  color: var(--ink);
+}
+.matrix .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.matrix .table-frame {
+  border-radius: 12px;
+}
+.matrix .candidate-head a {
+  min-width: 0;
+}
+.matrix .hide-button,
+.matrix .close {
+  min-width: 26px;
+  min-height: 26px;
+  border-radius: 50%;
+}
+.matrix .hide-button:hover,
+.matrix .close:hover {
+  background: #ba2828;
+  color: white;
+}
+.matrix .switch input:focus-visible + .switch-track {
+  outline: 2px solid var(--ink);
+}
+.matrix .drawer {
+  overflow-wrap: anywhere;
+}
+.matrix .cell-button {
+  min-height: 32px;
+}
+.matrix .toolbar {
+  gap: 10px;
+}
+@media (max-width: 680px) {
+  .matrix .feature-col {
+    width: 110px;
+  }
+  .matrix th,
+  .matrix td {
+    padding: 9px;
+  }
+  .matrix .legend-note {
+    margin-left: 0;
+  }
+  .matrix .toolbar-spacer {
+    display: none;
+  }
+  .matrix .drawer h2 {
+    margin-top: 24px;
+  }
+}

@@ -20,8 +20,9 @@ try {
   await page.getByText("Open-source PDF editor", { exact: true }).click();
   await page.waitForSelector("table", { timeout: 20000 });
   console.log(await page.locator("article").innerText());
-  await page.locator("summary").first().click();
+  await page.locator(".cell-button").first().click();
   await page.screenshot({ path: "docs/screens/matrix.png", fullPage: true });
+  await page.keyboard.press("Escape");
   await page.getByText("Helpful", { exact: true }).click();
   await page.getByText("Feedback received").waitFor();
   await page.getByText("中文", { exact: true }).click();

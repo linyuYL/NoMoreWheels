@@ -312,6 +312,11 @@ export default function Home() {
                 : t("Save report", "收藏报告")}
             </button>
             <Results
+              key={JSON.stringify([
+                q,
+                report.needs,
+                report.rows.map((row) => row.url),
+              ])}
               report={report}
               t={t}
               event={event}
