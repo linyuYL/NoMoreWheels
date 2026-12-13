@@ -22,6 +22,8 @@ export const topics: [RegExp, string][] = [
   [/auto.hide|自动隐藏/i, "auto-hide"],
   [/论文|research paper/i, "research paper"],
   [/复现|reproduc/i, "reproducibility"],
+  [/助手|assistant/i, "assistant"],
+  [/checklist|清单/i, "checklist"],
   [/机器人|机械臂|robot/i, "robot dataset"],
   [/质量|quality|异常/i, "data quality"],
   [/掉帧|frame drop/i, "frame drop"],
@@ -92,6 +94,7 @@ function escapeRegex(s: string) {
   return s.replace(/[.*+?^$()|[\]\\]/g, "\\$&");
 }
 const aliases: Record<string, string> = {
+  assistant: "assistant|copilot|agent",
   "Open source": "open[ -]source",
   "PDF editor": "pdf editor|edit(?:ing)? pdf",
   "live wallpaper": "(?:live|animated|dynamic) (?:desktop )?wallpaper",
@@ -100,6 +103,8 @@ const aliases: Record<string, string> = {
   Private: "privacy.focused",
   "GitHub repository search":
     "(?:search|find|discover)(?: for| similar| open.source)? (?:github )?(?:repositories|repos|projects)|github (?:repository|repo|project) search|search github before you build",
+  "robot dataset": "(?:real-)?robot(?:ics)? dataset",
+  "data quality": "data(?:set)? quality",
   "research paper": "(?:research|academic|scientific) paper",
   reproducibility: "reproduc(?:ible|e|ibility|ing)",
   sync: "sync(?:hronization|ing)?|across (?:multiple )?devices|cross.device",
