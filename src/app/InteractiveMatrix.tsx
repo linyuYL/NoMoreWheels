@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Report as MatrixReport } from "./api/search/route";
 import type { Status as CellStatus } from "../lib/decision";
 import "./matrix.css";
+import { simulate } from "./simulator";
 export type InteractiveMatrixProps = {
   report: MatrixReport;
   t: (en: string, zh: string) => string;
@@ -31,6 +32,7 @@ export function InteractiveMatrix({
   onOpen,
   onFlag,
 }: InteractiveMatrixProps) {
+  const [weights, setWeights] = useState<number[] | null>(null);
   const [sortByCoverage, setSortByCoverage] = useState(false);
   const [hideConflicts, setHideConflicts] = useState(false);
   const [hiddenColumns, setHiddenColumns] = useState<Set<string>>(new Set());
@@ -44,13 +46,32 @@ export function InteractiveMatrix({
   );
   const coverage = (row: MatrixReport["rows"][number]) =>
     requiredIndexes.filter((i) => row.cells[i] === "Supported").length;
-  const orderedRows = report.rows.map((row) => ({ row, count: coverage(row) }));
-  if (sortByCoverage) orderedRows.sort((a, b) => b.count - a.count);
+  const ranking =
+    weights &&
+    simulate(
+      report.rows,
+      report.needs.map((n) => n.required),
+      weights,
+    );
+  const orderedRows = report.rows.map((row) => ({
+    row,
+    count: coverage(row),
+    fit: ranking?.find((x) => x.url === row.url),
+  }));
+  if (ranking)
+    orderedRows.sort(
+      (a, b) => ranking.indexOf(a.fit!) - ranking.indexOf(b.fit!),
+    );
+  else if (sortByCoverage) orderedRows.sort((a, b) => b.count - a.count);
   const visibleRows = orderedRows.filter(
     ({ row }) =>
       !hiddenColumns.has(row.url) &&
       (!hideConflicts ||
-        requiredIndexes.every((index) => row.cells[index] !== "Unsupported")),
+        requiredIndexes.every((i) => row.cells[i] !== "Unsupported")),
+  );
+  const best = visibleRows[0]?.fit;
+  const leaders = visibleRows.filter(
+    ({ fit }) => fit && !fit.conflict && fit.score === best?.score,
   );
   const selectedRow = selection
     ? report.rows.find((row) => row.url === selection.url)
@@ -86,6 +107,7 @@ export function InteractiveMatrix({
   };
   const reset = () => {
     setSelection(null);
+    setWeights(null);
     setSortByCoverage(false);
     setHideConflicts(false);
     setHiddenColumns(new Set());
@@ -119,7 +141,10 @@ export function InteractiveMatrix({
           disabled={!requiredIndexes.length}
           aria-pressed={sortByCoverage}
           className={sortByCoverage ? "control is-sorted" : "control"}
-          onClick={() => setSortByCoverage((value) => !value)}
+          onClick={() => {
+            setWeights(null);
+            setSortByCoverage((value) => !value);
+          }}
         >
           {t("Best required fit", "按必选项覆盖数排序")}{" "}
           <span aria-hidden="true">↕</span>
@@ -144,12 +169,77 @@ export function InteractiveMatrix({
           <span className="switch-track" />
           {t("Hide conflicts", "隐藏必选项冲突")}
         </label>
+        <button
+          className="control simulator"
+          aria-pressed={!!weights}
+          onClick={() => {
+            setSortByCoverage(false);
+            setWeights(
+              weights ? null : report.needs.map((n) => (n.required ? 100 : 50)),
+            );
+          }}
+        >
+          {t("Simulate priorities", "权重模拟")}
+        </button>
         <span className="toolbar-spacer" />
         <button className="reset" onClick={reset}>
           {t("Reset", "重置")}
         </button>
       </div>
 
+      {weights && (
+        <section className="priorities">
+          <strong>{t("Decision simulator", "实时决策模拟器")}</strong>
+          <p>
+            {t(
+              "Supported earns full weight, partial earns half, others earn zero. Required conflicts rank last. Only the visible comparison changes.",
+              "支持得全分，部分匹配得一半，其余零分。必选项冲突排最后。仅模拟当前对比，不修改原报告。",
+            )}
+          </p>
+          <div>
+            {report.needs.map((n, i) => (
+              <label key={n.term}>
+                {translateTerm(n.term)}
+                <b>{weights[i]}</b>
+                <input
+                  type="range"
+                  aria-label={translateTerm(n.term)}
+                  min={0}
+                  max={100}
+                  value={weights[i]}
+                  onChange={(e) =>
+                    setWeights(
+                      weights.map((v, j) =>
+                        j === i ? Number(e.target.value) : v,
+                      ),
+                    )
+                  }
+                />
+              </label>
+            ))}
+          </div>
+          <output>
+            {!weights.some(Boolean)
+              ? t("Raise a weight to compare", "请调高至少一项权重")
+              : !best
+                ? t("No visible candidates", "暂无可见候选")
+                : best.conflict
+                  ? t(
+                      "All visible candidates conflict",
+                      "可见候选均有必选项冲突",
+                    )
+                  : !best.score
+                    ? t("No matching evidence", "没有匹配证据")
+                    : (leaders.length > 1
+                        ? t("Tied: ", "并列：")
+                        : t("Top fit: ", "当前首选：")) +
+                      leaders.map((x) => x.row.name).join(" / ") +
+                      " · " +
+                      best.score +
+                      "%"}
+          </output>
+        </section>
+      )}
       <div className="legend" aria-label={t("Status legend", "状态图例")}>
         {(Object.keys(statusMeta) as CellStatus[]).map((status) => (
           <span key={status}>
@@ -187,7 +277,7 @@ export function InteractiveMatrix({
                   {report.needs.length} {t("signals", "项")}
                 </small>
               </th>
-              {visibleRows.map(({ row, count }) => (
+              {visibleRows.map(({ row, count, fit }) => (
                 <th key={row.url}>
                   <div className="candidate-head">
                     <a
@@ -206,6 +296,15 @@ export function InteractiveMatrix({
                       ×
                     </button>
                   </div>
+                  {fit && (
+                    <strong>
+                      {fit.conflict
+                        ? t("Conflict", "必选冲突")
+                        : fit.score === null
+                          ? "—"
+                          : fit.score + "%"}
+                    </strong>
+                  )}
                   {requiredIndexes.length > 0 && (
                     <div>
                       {t("Required", "必选项")} {count}/{requiredIndexes.length}

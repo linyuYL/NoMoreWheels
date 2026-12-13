@@ -403,3 +403,47 @@
     margin-top: 24px;
   }
 }
+
+.matrix .simulator[aria-pressed="true"] {
+  background: #ffb321;
+}
+.matrix .priorities {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 18px;
+  margin-bottom: 18px;
+}
+.priorities p {
+  font-size: 13px;
+  color: #635e53;
+  margin: 6px 0 14px;
+}
+.priorities > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 18px;
+}
+.matrix .priorities label {
+  display:block;
+}
+.priorities b {
+  float: right;
+}
+.priorities input {
+  width: 100%;
+  display: block;
+  margin: 8px 0;
+  accent-color: #bf6500;
+  cursor: pointer;
+}
+.priorities output {
+  display: block;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  margin-top: 6px;
+  font-weight: bold;
+}
+.matrix th strong {
+  color: #825000;
+}

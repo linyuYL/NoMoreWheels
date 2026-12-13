@@ -55,13 +55,29 @@ try {
   p.setDefaultTimeout(4000);
   await p.setViewportSize({ width: 1440, height: 920 });
   const names = () => p.locator(".candidate-head a").allTextContents();
+  await p.locator(".simulator").click();
+  const sliders = p.locator(".priorities input");
+  const result = p.locator(".priorities output");
+  assert.match(await result.innerText(), /Birch/);
+  for (let i = 0; i < 3; i++) await sliders.nth(i).fill("0");
+  assert.match(await result.innerText(), /Delta/);
+  assert.equal((await names()).at(-1), "Cedar");
+  await sliders.nth(3).fill("0");
+  assert.match(await result.innerText(), /Raise a weight/);
+  await sliders.first().fill("100");
+  assert.match(await result.innerText(), /Tied/);
+  await p.locator(".reset").click();
+  assert.deepEqual(
+    await names(),
+    rows.map((r) => r.name),
+  );
   const cell = p.locator(".cell-button").first();
   await cell.click();
   assert.match(await p.locator(".excerpt").innerText(), /No evidence/);
   await p.keyboard.press("Escape");
   assert(await cell.evaluate((el) => el === document.activeElement));
   await cell.click();
-  await p.locator(".toolbar .control").click();
+  await p.locator(".toolbar .control").first().click();
   assert.deepEqual(await names(), ["Birch", "Amber", "Cedar", "Delta"]);
   assert.match(await p.locator("#evidence-title").innerText(), /Amber/);
   await p.keyboard.press("Escape");
