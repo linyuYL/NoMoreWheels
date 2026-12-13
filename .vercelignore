@@ -1,0 +1,5 @@
+private/
+.env*
+docs/screens/
+tests/
+*.log
