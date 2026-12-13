@@ -158,7 +158,7 @@ export function Results({
           </p>
         )}
       </div>
-      <p>{reasons[r.decision]}</p>
+      <p className="result-reason">{reasons[r.decision]}</p>
       <h3>
         {t("Requirements", "需求条件")} ·{" "}
         {t("Checked = required", "勾选为必选")}

@@ -327,7 +327,11 @@ summary {
 .result-meta,
 .result-meta small {
   font-size: 13px;
-  color: #706c62;
+  color: #020202;
+}
+.result-reason {
+  font-size: 12px;
+  color: #7b7a72;
 }
 .result-meta p {
   margin: 2px 0;
