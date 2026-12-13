@@ -29,13 +29,13 @@ export const topics: [RegExp, string][] = [
   [/新闻|news/i, "news"],
   [/摘要|summar/i, "summarizer"],
   [/每日|daily/i, "daily"],
-  [/github.*(search|搜索)|搜索.*github/i, "GitHub search"],
+  [/github.*(search|搜索)|搜索.*github/i, "GitHub repository search"],
   [/替代|alternative/i, "alternatives"],
   [/跨设备|cross.device|sync|同步/i, "sync"],
 ];
 const constraints: [RegExp, string][] = [
-  [/\bfree\b|免费/i, "Free"],
-  [/付费|paid only/i, "Paid"],
+  [/\bfree\b|免费|不付费|不要付费/i, "Free"],
+  [/^(?!.*(?:不付费|不要付费)).*(?:付费|paid only)/i, "Paid"],
   [/open.source|开源/i, "Open source"],
   [/windows|win1[01]/i, "Windows"],
   [/linux/i, "Linux"],
@@ -64,7 +64,7 @@ export function parse(q: string) {
             .includes(w),
       ) ?? [];
   if (!features.length && words.length)
-    features.push(words.slice(0, 4).join(" "));
+    features.push(words.slice(0, 4).join(" ").slice(0, 65));
   if (features.includes("alternatives") && words.length > 1)
     features.unshift(
       words
@@ -98,7 +98,11 @@ const aliases: Record<string, string> = {
   Offline: "offline|runs? locally",
   Free: "free(?! (?:trial|tier|plan|version|sample|demo))",
   Private: "privacy.focused",
-  sync: "sync(?:hronization)?",
+  "GitHub repository search":
+    "(?:search|find|discover)(?: for| similar| open.source)? (?:github )?(?:repositories|repos|projects)|github (?:repository|repo|project) search|search github before you build",
+  "research paper": "(?:research|academic|scientific) paper",
+  reproducibility: "reproduc(?:ible|e|ibility|ing)",
+  sync: "sync(?:hronization|ing)?|across (?:multiple )?devices|cross.device",
   summarizer: "summar\\w+",
   "idea validation":
     "idea validation|validate (?:your )?idea|pre-build reality check|search github before you build|idea already exists",
@@ -107,6 +111,11 @@ export function check(c: Candidate, term: string): Status {
   const pattern = aliases[term] ?? escapeRegex(term);
   const match = "(?<![\\p{L}\\d])(?:" + pattern + ")(?:s)?(?![\\p{L}\\d])";
   const evidence = c.excerpt;
+  if (
+    term === "idea validation" &&
+    /awesome[- ]|list of|services ranging/i.test(c.name + " " + evidence)
+  )
+    return "Unknown";
   if (
     new RegExp(
       "(?:no |without |not |does not support )" +
@@ -160,7 +169,11 @@ export function rank(items: Candidate[], needs: Need[]) {
       return { ...item, cells, score };
     })
     .filter((r) => ["Supported", "Partial"].includes(r.cells[0]))
-    .sort((a, b) => b.score - a.score)
+    .sort(
+      (a, b) =>
+        Number(b.cells[0] === "Supported") -
+          Number(a.cells[0] === "Supported") || b.score - a.score,
+    )
     .slice(0, 5);
   const covers = (set: typeof rows) =>
     needs.every(
@@ -170,8 +183,16 @@ export function rank(items: Candidate[], needs: Need[]) {
     (r) => !r.cells.some((s, i) => needs[i].required && s === "Unsupported"),
   );
   const single = safe.find((r) => covers([r]));
-  const pair = safe
-    .flatMap((a, i) => safe.slice(i + 1).map((b) => [a, b]))
+  const compatible = safe.filter((row) =>
+    needs.every(
+      (n, i) =>
+        !n.required ||
+        !constraints.some(([, term]) => term === n.term) ||
+        row.cells[i] === "Supported",
+    ),
+  );
+  const pair = compatible
+    .flatMap((a, i) => compatible.slice(i + 1).map((b) => [a, b]))
     .find(covers);
   const mod = rows.find(
     (r) =>

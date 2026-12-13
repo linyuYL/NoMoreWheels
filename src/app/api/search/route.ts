@@ -38,7 +38,18 @@ async function run(
           ]),
         ].map((term) => ({ term, required: true }))
       : base.needs);
-  const query = model.data?.keywords ?? terms[0]?.term ?? "";
+  const core = terms[0]?.term ?? "";
+  const related = terms.filter((n) => n.required).map((n) => n.term);
+  const extra: Record<string, string> = {
+    clipboard: "sync",
+    news: "summarizer",
+    "research paper": "reproducibility",
+    "robot dataset": "data quality",
+    OCR: "Offline",
+  };
+  const query =
+    model.data?.keywords ??
+    (related.includes(extra[core]) ? core + " " + extra[core] : core);
   const { items, status } = query
     ? await search(query, signal)
     : { items: [], status: {} };

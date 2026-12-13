@@ -37,7 +37,7 @@ const library = [
   reference(
     "Lively",
     "https://github.com/lively-community/lively",
-    "Free and open-source software that allows users to set animated desktop wallpapers and screensavers",
+    "Free and open-source software that allows users to set animated desktop wallpapers and screensavers · windows-10 · windows-11",
   ),
   reference(
     "CopyQ",
@@ -68,6 +68,7 @@ const library = [
 ];
 const repo = z.object({
   full_name: z.string(),
+  topics: z.array(z.string()).optional(),
   description: z.string().nullable(),
   html_url: z.string(),
   homepage: z.string().nullable(),
@@ -102,7 +103,14 @@ const providers: Record<string, Provider> = {
       .map((x) => ({
         name: x.full_name,
         url: x.html_url,
-        excerpt: x.description || "",
+        excerpt: [
+          x.description,
+          ...(x.topics ?? []).filter((t) =>
+            /^(windows(-10|-11)?|linux|macos|android|offline)$/.test(t),
+          ),
+        ]
+          .filter(Boolean)
+          .join(" · "),
         official: link(x.homepage),
         stars: x.stargazers_count,
         license: x.license?.spdx_id ?? undefined,
