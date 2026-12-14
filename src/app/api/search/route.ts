@@ -7,6 +7,7 @@ import { allowed, body } from "../../../lib/guard";
 const input = z.object({
   q: z.string().trim().min(2).max(500),
   ai: z.boolean().default(false),
+  refresh: z.boolean().default(false),
   needs: z
     .array(
       z.object({
@@ -38,7 +39,10 @@ async function run(
           ]),
         ].map((term) => ({ term, required: true }))
       : base.needs);
-  const core = terms[0]?.term ?? "";
+  const core =
+    !needs && !model.data && !base.features.length
+      ? ""
+      : (terms[0]?.term ?? "");
   const related = terms.filter((n) => n.required).map((n) => n.term);
   const extra: Record<string, string> = {
     clipboard: "sync",
@@ -50,16 +54,24 @@ async function run(
   const query =
     model.data?.keywords ??
     (related.includes(extra[core]) ? core + " " + extra[core] : core);
-  const { items, status } = query
-    ? await search(query, signal)
-    : { items: [], status: {} };
+  const { items, status, fallback } = query
+    ? await search(query, signal, core)
+    : { items: [], status: {}, fallback: undefined };
+  const result = rank(items, terms);
+  const offline =
+    !!query && Object.values(status).every((s) => !Number.isFinite(Number(s)));
+  if (!query) result.decision = "Need more detail";
+  else if (!result.rows.length && offline)
+    result.decision = "Search unavailable";
   return {
     query,
-    needs: terms,
+    needs: core ? terms : [],
     intent: base.intent,
     model,
     status,
-    ...rank(items, terms),
+    fallback,
+    offline,
+    ...result,
   };
 }
 const cache = new Map<
@@ -71,15 +83,16 @@ export async function POST(req: Request) {
   const parsed = input.safeParse(await body(req));
   if (!parsed.success) return new Response(null, { status: 400 });
   const key = createHash("sha256")
-    .update(JSON.stringify(parsed.data))
+    .update(JSON.stringify({ ...parsed.data, refresh: false }))
     .digest("hex");
   const hit = cache.get(key);
-  if (hit && hit.until > Date.now())
+  if (!parsed.data.refresh && hit && hit.until > Date.now())
     return Response.json({ ...hit.result, cached: true });
   const result = await run(parsed.data, req.signal);
   if (cache.size >= 100) cache.delete(cache.keys().next().value!);
   if (
     !req.signal.aborted &&
+    result.rows.length > 0 &&
     Object.values(result.status).some((x) => Number(x) > 0) &&
     result.model.state !== "Unavailable"
   )

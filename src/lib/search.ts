@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Candidate } from "./decision";
+import { check, type Candidate } from "./decision";
 export function link(raw: unknown) {
   if (typeof raw !== "string") return;
   try {
@@ -19,50 +19,99 @@ function reference(
   name: string,
   url: string,
   excerpt: string,
+  date = "2026-12-14",
   source = "Official",
 ): Candidate {
-  return { name, url, excerpt, source, date: "2026-12-13" };
+  return { name, url, excerpt, source, date };
 }
 const library = [
+  reference(
+    "Vikunja",
+    "https://vikunja.io/",
+    "Vikunja is open-source task management with lists, Kanban, Gantt, and more. … completely free to self-host.",
+  ),
+  reference(
+    "Bitwarden",
+    "https://bitwarden.com/",
+    "Bitwarden gives you the password manager you need to securely log in to your applications and accounts.",
+  ),
+  reference(
+    "Shotcut",
+    "https://www.shotcut.org/",
+    "Shotcut is a free, open source, cross-platform video editor for Windows, Mac and Linux.",
+  ),
+  reference(
+    "OpenShot",
+    "https://www.openshot.org/",
+    "A free, open-source video editor that’s easy to use, quick to learn, and surprisingly powerful. … Edit without subscriptions, watermarks, or project limits.",
+  ),
+  reference(
+    "OBS Studio",
+    "https://obsproject.com/",
+    "Free and open source software for video recording and live streaming. … Windows, Mac or Linux. … window captures",
+  ),
+  reference(
+    "GIMP",
+    "https://www.gimp.org/",
+    "The Free & Open Source Image Editor … GIMP is a cross-platform image editor available for GNU/Linux, macOS, Windows and more operating systems.",
+  ),
+  reference(
+    "Audacity",
+    "https://www.audacityteam.org/",
+    "Free, Open Source Audio Editor and Recorder … Runs on all major operating systems – Windows, MacOS and Linux.",
+  ),
+  reference(
+    "Joplin",
+    "https://joplinapp.org/",
+    "Joplin is an open source note-taking app. … The app is available on Windows, macOS, Linux, Android and iOS.",
+  ),
   reference(
     "PDFgear",
     "https://www.pdfgear.com/",
     "Free PDF Editor Software & Online tools · Get more done in less time with PDFgear for Windows. Educational and business features are all available for free.",
+    "2026-12-13",
   ),
   reference(
     "Tesseract",
     "https://github.com/tesseract-ocr/tesseract",
     "Tesseract Open Source OCR Engine (main repository)",
+    "2026-12-13",
   ),
   reference(
     "Lively",
     "https://github.com/lively-community/lively",
     "Free and open-source software that allows users to set animated desktop wallpapers and screensavers · windows-10 · windows-11",
+    "2026-12-13",
   ),
   reference(
     "CopyQ",
     "https://github.com/hluk/CopyQ",
     "Clipboard manager with advanced features",
+    "2026-12-13",
   ),
   reference(
     "DevDetective",
     "https://github.com/dadaleo/DevDetective",
     "Search GitHub before you build. Find similar open-source projects and generate Codex-ready reuse advice.",
+    "2026-12-13",
   ),
   reference(
     "idea-reality-mcp",
     "https://github.com/mnemox-ai/idea-reality-mcp",
     "Pre-build reality check for AI coding agents. Scans GitHub, HN, npm, PyPI, Product Hunt.",
+    "2026-12-13",
   ),
   reference(
     "Prexist",
     "https://prexist.pages.dev/",
     "Validate a startup idea before you write the first line of code. Instantly check if your startup idea already exists.",
+    "2026-12-13",
   ),
   reference(
     "NoMoreWheels",
     "/",
     "Check whether your software idea already exists. Compare software requirements with source excerpts.",
+    "2026-12-13",
     "Local",
   ),
 ];
@@ -198,15 +247,47 @@ if (process.env.BRAVE_API_KEY)
         date: date(),
       }));
   };
-export async function search(query: string, signal: AbortSignal) {
+export async function search(query: string, signal: AbortSignal, core = query) {
   const status: Record<string, string> = {};
+  const alternate: Record<string, string> = {
+    "video editor": "video editing",
+    "screen recorder": "screen recording",
+    "image editor": "photo editor",
+    "task manager": "todo list",
+    "PDF editor": "edit PDF",
+    "note taking": "notes app",
+  };
+  const fallback =
+    query !== core
+      ? core
+      : core.trim().split(/\s+/).length > 2
+        ? core.split(/\s+/).slice(0, 2).join(" ")
+        : Object.hasOwn(alternate, core)
+          ? alternate[core]
+          : "";
+  let retried = false;
   const groups = await Promise.all(
     Object.entries(providers).map(async ([name, load]) => {
       try {
-        const rows = await load(
-          query,
-          AbortSignal.any([signal, AbortSignal.timeout(5500)]),
-        );
+        const deadline = AbortSignal.any([signal, AbortSignal.timeout(5500)]);
+        const rows = await load(query, deadline);
+        if (
+          fallback &&
+          !deadline.aborted &&
+          !rows.some((row) => check(row, core) === "Supported")
+        ) {
+          retried = true;
+          try {
+            const seen = new Set(rows.map((row) => row.url));
+            rows.push(
+              ...(await load(fallback, deadline)).filter(
+                (row) => !seen.has(row.url),
+              ),
+            );
+          } catch {
+            // Keep the first response even if the broader lookup fails.
+          }
+        }
         status[name] = String(rows.length);
         return rows
           .filter((x) => link(x.url))
@@ -229,8 +310,10 @@ export async function search(query: string, signal: AbortSignal) {
   const seen = new Set<string>();
   const items = [
     ...groups.flat(),
-    ...library.filter((x) =>
-      query === "idea validation" ? true : x.source !== "Local",
+    ...library.filter(
+      (x) =>
+        (core === "idea validation" || x.source !== "Local") &&
+        check(x, core) === "Supported",
     ),
   ].filter((x) => {
     const key =
@@ -240,5 +323,5 @@ export async function search(query: string, signal: AbortSignal) {
     seen.add(key);
     return true;
   });
-  return { items, status };
+  return { items, status, fallback: retried ? fallback : undefined };
 }

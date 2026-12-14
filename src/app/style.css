@@ -292,6 +292,76 @@ h2 {
 .result-meta p {
   margin: 2px 0;
 }
+.verdict {
+  margin-bottom: 14px;
+  clear: both;
+}
+.verdict-label,
+.verdict-label span,
+.result-actions,
+.result-actions a,
+.gaps {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.verdict-label {
+  font-size: 14px;
+  font-weight: 700;
+  color: #905407;
+}
+.verdict[data-state="Use"] .verdict-label {
+  color: #126c50;
+}
+.verdict-label span {
+  font-size: 13px;
+  font-weight: 400;
+  color: #655e51;
+  border-left: 1px solid #d4cfc4;
+  padding-left: 10px;
+  margin-left: 3px;
+}
+.verdict h2 {
+  line-height: 1.2;
+  margin: 7px 0 14px;
+}
+.gaps {
+  font-size: 14px;
+  margin-bottom: 14px;
+}
+.gaps span {
+  background: #fff0ce;
+  color: #744502;
+  padding: 4px 9px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+.result-actions button,
+.result-actions a {
+  font-size: 13px;
+  font-weight: 600;
+  border: 1px solid #d9d3c6;
+  border-radius: 24px;
+  padding: 8px 13px;
+  text-decoration: none;
+  background: white;
+}
+.result-actions > :first-child {
+  background: #ffb321;
+  border-color: #24231f;
+}
+.result-actions > *:hover {
+  border-color: #24231f;
+  background: #ffdb91;
+}
+.result-actions svg {
+  width: 15px;
+  height: 15px;
+}
+#comparison {
+  scroll-margin-top: 22px;
+}
 .requirement,
 .presets {
   display: flex;
@@ -342,6 +412,17 @@ h2 {
 .tags input:not([type="checkbox"]) {
   border: 0;
   background: none;
+  max-width: 50vw;
+}
+.result-actions button {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.result-actions button svg {
+  flex-shrink: 0;
+}
+.tags + .tags {
+  margin-top: 20px;
 }
 .spin {
   animation: rotate 1s linear infinite;

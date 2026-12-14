@@ -33,7 +33,7 @@ it("keeps missing facts unknown", () => {
   expect(check(item("open source"), "Free")).toBe("Unknown");
   expect(parse("paid only OCR").needs[1].term).toBe("Paid");
   expect(decide("free Windows OCR", "free OCR", "Windows OCR")).toBe(
-    "Insufficient evidence",
+    "Close match",
   );
   expect(decide("free Windows OCR", "free Windows OCR")).toBe("Use");
   expect(decide("OCR clipboard widgets", "OCR clipboard", "OCR widgets")).toBe(
@@ -46,12 +46,103 @@ it("keeps missing facts unknown", () => {
     "Build",
   );
   expect(decide("GitHub 项目搜索工具", "via GitHub search")).toBe(
-    "Insufficient evidence",
+    "Potential matches",
   );
   expect(decide("论文复现助手", "research papers for reproducibility")).toBe(
-    "Insufficient evidence",
+    "Close match",
   );
-  expect(decide("something")).toBe("Insufficient evidence");
+  expect(decide("something")).toBe("No matches");
+});
+it("separates common use cases from conditions", () => {
+  expect(
+    parse("I need a video editor for beginners").needs.map((n) => n.term),
+  ).toEqual(["video editor", "Beginner friendly"]);
+  expect(parse("我想要一款免费录屏软件").needs.map((n) => n.term)).toEqual([
+    "screen recorder",
+    "Free",
+  ]);
+  expect(
+    parse("free task manager for my team").needs.map((n) => n.term),
+  ).toEqual(["task manager", "Free", "Team"]);
+  expect(parse("我想找一个开源的思维导图工具").features).toEqual(["思维导图"]);
+  expect(parse("Docker").features).toEqual(["docker"]);
+  expect(parse("I need to edit a PDF").features).toEqual(["PDF editor"]);
+});
+it("offers candidates without certifying unknown requirements", () => {
+  expect(decide("free PDF editor", "PDF editor")).toBe("Potential matches");
+  expect(decide("free PDF editor", "PDF editor free trial")).toBe(
+    "Potential matches",
+  );
+  expect(decide("free PDF editor", "PDF editor not free")).toBe(
+    "Conflicting requirements",
+  );
+  expect(decide("free PDF editor", "free video editor")).toBe("No matches");
+  expect(decide("video editor for beginners", "Video editing")).toBe(
+    "Potential matches",
+  );
+  expect(
+    decide("video editor for beginners", "Easy to use video editing"),
+  ).toBe("Use");
+  expect(decide("free PDF editor", "Free PDF editor")).toBe("Use");
+  expect(decide("free PDF editor", "ad-free PDF editor")).toBe(
+    "Potential matches",
+  );
+  expect(decide("free PDF editor", "Free PDF editing")).toBe("Use");
+});
+it("never drops a complete match in favor of optional terms", () => {
+  const needs = ["OCR", "Free", "Linux", "Windows"].map((term, i) => ({
+    term,
+    required: i < 2,
+  }));
+  const result = rank(
+    [...Array(6).fill(item("OCR Linux Windows")), item("free OCR")],
+    needs,
+  );
+  expect(result.picks).toEqual(["free OCR"]);
+  expect(result.rows[0].name).toBe("free OCR");
+});
+async function askSearch(q: string, refresh = false) {
+  const res = await POST(
+    new Request("http://localhost/api/search", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ q, refresh }),
+    }),
+  );
+  return res.json();
+}
+it("distinguishes outages from empty results and still uses verified references", async () => {
+  vi.stubGlobal("fetch", async () => new Response(null, { status: 429 }));
+  expect((await askSearch("zqxnonexistent")).decision).toBe(
+    "Search unavailable",
+  );
+  const video = await askSearch("I need a video editor for beginners");
+  expect(video.offline).toBe(true);
+  expect(video.picks).toContain("OpenShot");
+  expect((await askSearch("免费录屏软件")).picks).toContain("OBS Studio");
+  vi.stubGlobal("fetch", async () =>
+    Response.json({ hits: [], items: [], query: { search: [] } }),
+  );
+  expect((await askSearch("zqxnonexistent")).decision).toBe("No matches");
+  expect((await askSearch("something")).decision).toBe("Need more detail");
+  expect((await askSearch("free software")).decision).toBe("Need more detail");
+});
+it("broadens a query only for retrieval and preserves mandatory conditions", async () => {
+  vi.stubGlobal("fetch", async (url: string) =>
+    Response.json({
+      hits: url.endsWith("query=clipboard")
+        ? [{ title: "clipboard manager", url: null, objectID: "123" }]
+        : [],
+      items: [],
+      query: { search: [] },
+    }),
+  );
+  const r = await askSearch("clipboard sync");
+  expect(r.fallback).toBe("clipboard");
+  expect(r.decision).toBe("Potential matches");
+  expect(r.rows[0].cells).toEqual(["Supported", "Unknown"]);
+  expect((await askSearch("clipboard sync")).cached).toBe(true);
+  expect((await askSearch("clipboard sync", true)).cached).toBe(false);
 });
 afterEach(() => {
   vi.unstubAllGlobals();

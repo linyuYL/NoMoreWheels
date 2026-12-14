@@ -114,7 +114,12 @@ export default function Home() {
     open("");
     window.scrollTo(0, 0);
   }
-  async function run(text: string, sample = false, needs?: Need[]) {
+  async function run(
+    text: string,
+    sample = false,
+    needs?: Need[],
+    refresh = false,
+  ) {
     if (text.trim().length < 2) {
       alert(t("Add a specific feature or task.", "请补充具体功能或任务。"));
       return;
@@ -133,7 +138,7 @@ export default function Home() {
       const r = await fetch("/api/search", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ q: text, needs, ai }),
+        body: JSON.stringify({ q: text, needs, ai, refresh }),
         signal: request.signal,
       });
       if (!r.ok) throw Error(String(r.status));
@@ -320,7 +325,12 @@ export default function Home() {
               report={report}
               t={t}
               event={event}
-              refine={(needs) => run(q, example.current, needs)}
+              refine={(needs) => run(q, example.current, needs, true)}
+              editQuery={() => {
+                const field = document.querySelector("textarea");
+                field?.focus();
+                field?.select();
+              }}
             />
           </>
         )}
