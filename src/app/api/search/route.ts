@@ -30,10 +30,13 @@ async function run(
     if (ai && !needs) return understand(q, signal);
     return { state: "Off", data: undefined, proof: undefined };
   }
+  // Use canonical evidence terms for known intents, without inferred deployment requirements.
+  const anchored = base.features[0] === "LLM cost optimization" ||
+    (base.features[0] === "clipboard" && base.features.includes("sync"));
   const terms =
     needs ??
     (model.data
-      ? mergeTerms(model.data, base.needs.slice(base.features.length))
+      ? mergeTerms(anchored ? {...model.data,features:base.features} : model.data, base.needs.slice(base.features.length))
       : base.needs);
   const core =
     !needs && !model.data && !base.features.length
@@ -48,7 +51,7 @@ async function run(
     OCR: "Offline",
   };
   const query =
-    model.data?.keywords ??
+    (anchored ? undefined : model.data?.keywords) ??
     (related.includes(extra[core]) ? core + " " + extra[core] : core);
   const { items, status, fallback } = query
     ? await search(query, signal, core)
