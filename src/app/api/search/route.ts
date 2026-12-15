@@ -2,7 +2,7 @@ import { z } from "zod";
 import { createHash } from "node:crypto";
 import { parse, rank, type Need } from "../../../lib/decision";
 import { search } from "../../../lib/search";
-import { understand } from "../../../lib/ai";
+import { understand, verify } from "../../../lib/ai";
 import { allowed, body } from "../../../lib/guard";
 const input = z.object({
   q: z.string().trim().min(2).max(500),
@@ -23,39 +23,49 @@ const input = z.object({
 async function run(
   { q, ai, needs, subject }: z.infer<typeof input>,
   signal: AbortSignal,
+  previous?: {
+    needs: Need[];
+    rows: ReturnType<typeof rank>["rows"];
+    query: string;
+    intent: string;
+    model: { data?: { queries: string[] } };
+  },
 ) {
-  const base = parse(q);
-  const model = await understandIfEnabled();
-  async function understandIfEnabled() {
-    if (ai && !needs) return understand(q, signal);
-    return { state: "Off", data: undefined, proof: undefined };
-  }
-  // Use canonical evidence terms for known intents, without inferred deployment requirements.
-  const anchored = base.features[0] === "LLM cost optimization" ||
-    (base.features[0] === "clipboard" && base.features.includes("sync"));
-  const terms =
-    needs ??
-    (model.data
-      ? mergeTerms(anchored ? {...model.data,features:base.features} : model.data, base.needs.slice(base.features.length))
-      : base.needs);
-  const core =
-    !needs && !model.data && !base.features.length
-      ? ""
-      : (terms[0]?.term ?? "");
-  const related = terms.filter((n) => n.required).map((n) => n.term);
-  const extra: Record<string, string> = {
-    clipboard: "sync",
-    news: "summarizer",
-    "research paper": "reproducibility",
-    "robot dataset": "data quality",
-    OCR: "Offline",
-  };
+  const model =
+    ai && !needs
+      ? await understand(q, signal)
+      : { state: "Off", data: undefined, proof: undefined };
+  const data = model.data;
+  const base = data || needs ? undefined : parse(q);
+  const terms: Need[] = needs ?? (data ? mergeTerms(data) : base!.needs);
+  const core = base && !base.features.length ? "" : (terms[0]?.term ?? "");
+  // Reuse only server-verified excerpts for the same request and unchanged source.
+  const prior = previous?.needs[0]?.term === core ? previous : undefined;
   const query =
-    (anchored ? undefined : model.data?.keywords) ??
-    (related.includes(extra[core]) ? core + " " + extra[core] : core);
+    data?.queries[0] ??
+    prior?.query ??
+    (base ? base.features.slice(0, 2).join(" ") : core);
   const { items, status, fallback } = query
-    ? await search(query, signal, core)
+    ? await search(
+        query,
+        signal,
+        core,
+        data?.queries[1] ?? prior?.model.data?.queries[1],
+      )
     : { items: [], status: {}, fallback: undefined };
+  const evidence = data ? await verify(items, terms, signal) : undefined;
+  if (prior)
+    for (const item of items) {
+      const row = prior.rows.find(
+        (r) => r.url === item.url && r.excerpt === item.excerpt,
+      );
+      if (!row?.quotes) continue;
+      terms.forEach(({ term }, i) => {
+        const quote =
+          row.quotes?.[prior.needs.findIndex((n) => n.term === term)];
+        if (quote) (item.quotes ??= {})[i] = quote;
+      });
+    }
   const result = rank(items, terms);
   const offline =
     !!query && Object.values(status).every((s) => !Number.isFinite(Number(s)));
@@ -64,16 +74,11 @@ async function run(
     result.decision = "Search unavailable";
   return {
     query,
-    title:
-      model.data?.title ??
-      (needs && subject
-        ? subject
-        : core === "LLM cost optimization"
-          ? "Low-cost AI app development"
-          : core),
+    title: data?.title ?? (subject || base?.title || core),
     needs: core ? terms : [],
-    intent: base.intent,
+    intent: data?.intent ?? prior?.intent ?? base?.intent ?? "Find",
     model,
+    evidence,
     status,
     fallback,
     offline,
@@ -81,40 +86,48 @@ async function run(
   };
 }
 function mergeTerms(
-  data: { features: string[]; optional: string[] },
-  limits: Need[],
+  data: NonNullable<Awaited<ReturnType<typeof understand>>["data"]>,
 ) {
   const map = new Map<string, Need>();
-  for (const term of data.features)
-    map.set(term.toLowerCase(), { term, required: true });
-  for (const limit of limits) map.set(limit.term.toLowerCase(), limit);
-  for (const term of data.optional) {
-    if (term.toLowerCase() !== data.features[0].toLowerCase())
-      map.set(term.toLowerCase(), { term, required: false });
+  map.set(data.core.toLowerCase(), { term: data.core, required: true });
+  for (const { term, priority } of data.constraints) {
+    const key = term.toLowerCase();
+    if (!map.has(key))
+      map.set(key, { term, required: priority === "required" });
   }
-  return [...map.values()].slice(0, 20);
+  return [...map.values()];
 }
 const cache = new Map<
   string,
   { until: number; result: Awaited<ReturnType<typeof run>> }
 >();
+function keyFor(data: z.infer<typeof input>) {
+  return createHash("sha256")
+    .update(JSON.stringify({ ...data, refresh: false }))
+    .digest("hex");
+}
 export async function POST(req: Request) {
   if (!allowed(req, "search", 20)) return new Response(null, { status: 429 });
   const parsed = input.safeParse(await body(req));
   if (!parsed.success) return new Response(null, { status: 400 });
-  const key = createHash("sha256")
-    .update(JSON.stringify({ ...parsed.data, refresh: false }))
-    .digest("hex");
+  const key = keyFor(parsed.data);
   const hit = cache.get(key);
   if (!parsed.data.refresh && hit && hit.until > Date.now())
     return Response.json({ ...hit.result, cached: true });
-  const result = await run(parsed.data, req.signal);
+  const { q, ai, needs } = parsed.data;
+  const previous =
+    needs && ai ? cache.get(keyFor({ q, ai, refresh: false })) : undefined;
+  const result = await run(
+    parsed.data,
+    req.signal,
+    previous && previous.until > Date.now() ? previous.result : undefined,
+  );
   if (cache.size >= 100) cache.delete(cache.keys().next().value!);
   if (
     !req.signal.aborted &&
     result.rows.length > 0 &&
     Object.values(result.status).some((x) => Number(x) > 0) &&
-    result.model.state !== "Unavailable"
+    !["Unavailable", "Budget", "Limited"].includes(result.model.state)
   )
     cache.set(key, { until: Date.now() + 300000, result });
   return Response.json({ ...result, cached: false });

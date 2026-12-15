@@ -392,8 +392,8 @@ export default function Home() {
               <h2>{t("Privacy & sources", "隐私与来源")}</h2>
               <p>
                 {t(
-                  "Search terms go to public search APIs. With AI enabled, your full query goes to a model via Vercel AI Gateway. Omit secrets.",
-                  "检索词会发送到公开搜索接口。开启 AI 解析时，完整问题会通过 Vercel AI Gateway 发送给模型。请勿输入机密。",
+                  "Search terms go to public search APIs. With AI enabled, your question and selected public excerpts go to models via Vercel AI Gateway. Omit secrets.",
+                  "检索词会发送到公开搜索接口。开启 AI 时，问题和部分公开来源摘录会通过 Vercel AI Gateway 发送给模型。请勿输入机密。",
                 )}
               </p>
               <p>

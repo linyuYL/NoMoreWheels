@@ -8,6 +8,7 @@ export type Candidate = {
   stars?: number;
   updated?: string;
   official?: string;
+  quotes?: Record<number, string>;
 };
 export type Need = { term: string; required: boolean };
 export type Status = "Supported" | "Partial" | "Unsupported" | "Unknown";
@@ -67,29 +68,12 @@ const constraints: [RegExp, string][] = [
   [/\bteams?\b|团队/i, "Team"],
 ];
 export function parse(q: string) {
-  const budget =
-    /token|令牌|大模型|llm/i.test(q) &&
-    /cost|money|spend|cheap|budget|afford|省钱|预算|成本|费用|便宜|花钱/i.test(
-      q,
-    );
   const features = topics
     .filter(([pattern]) => pattern.test(q))
     .map(([, term]) => term);
   const limits = constraints
     .filter(([pattern]) => pattern.test(q))
     .map(([, term]) => term);
-  if (budget) {
-    if (!features.length) features.push("LLM cost optimization");
-    limits.push("Low token cost");
-  }
-  if (
-    /复制|粘贴|copy|paste/i.test(q) &&
-    /手机|phone|device/i.test(q) &&
-    !features.includes("clipboard")
-  ) {
-    features.unshift("clipboard");
-    if (!features.includes("sync")) features.push("sync");
-  }
   const words =
     q
       .toLowerCase()
@@ -122,7 +106,17 @@ export function parse(q: string) {
               .slice(0, 65),
       );
   }
+  const description = q.replace(
+    /^(?:I (?:want|need) to (?:make|build|create) (?:an? )?|我想(?:要|开发|做)?(?:一个|一款)?)/i,
+    "",
+  );
   return {
+    title:
+      features.length &&
+      description.length <= 65 &&
+      /[,，]|\bbut\b/i.test(description)
+        ? description
+        : features[0],
     intent: /build|开发|创意/i.test(q)
       ? "Validate"
       : /替代|alternative/i.test(q)
@@ -143,10 +137,6 @@ function escapeRegex(s: string) {
   return s.replace(/[.*+?^$()|[\]\\]/g, "\\$&");
 }
 const aliases: Record<string, string> = {
-  "LLM cost optimization":
-    "(?:llm|token|inference|ai)[ -]cost(?:s| optimization| reduction)?|token (?:saving|optimization)|reduce (?:your )?token usage",
-  "Low token cost":
-    "low[ -]cost inference|cheap(?:er)? (?:llm|inference)|reduce[sd]? (?:your )?(?:llm|token|inference) costs?",
   "Web based": "web[ -]based|in[ -]browser|web app|no installation",
   assistant: "assistant|copilot|agent",
   "Open source": "open[ -]source",
@@ -180,6 +170,10 @@ const aliases: Record<string, string> = {
     "idea validation|validate (?:your )?idea|pre-build reality check|search github before you build|idea already exists",
 };
 export function check(c: Candidate, term: string): Status {
+  term =
+    constraints.find(
+      ([, name]) => name.toLowerCase() === term.toLowerCase(),
+    )?.[1] ?? term;
   const pattern = Object.hasOwn(aliases, term)
     ? aliases[term]
     : escapeRegex(term);
@@ -192,7 +186,7 @@ export function check(c: Candidate, term: string): Status {
     return "Unknown";
   if (
     new RegExp(
-      "(?:no |without |not |does not support )" +
+      "(?:no |without |not |does not support |no support for |cannot |lacks? )" +
         match +
         "|" +
         match +
@@ -222,13 +216,14 @@ export function check(c: Candidate, term: string): Status {
   )
     return "Partial";
   if (
+    !/^(no|not|without|never|avoid)\b/i.test(term) &&
     term.split(" ").length > 1 &&
     term
       .split(" ")
       .some(
         (w) =>
           w.length >= 3 &&
-          !/^(editor|manager|taking|data|live|repository|search|research|alternative|recorder|validation|quality|dataset)$/i.test(
+          !/^(editor|manager|taking|data|live|repository|search|research|alternative|recorder|validation|quality|dataset|tool|software|app|application|support|with|from|the|and|for|only|removal|automatic|management)$/i.test(
             w,
           ) &&
           new RegExp("\\b" + escapeRegex(w) + "\\b", "i").test(evidence),
@@ -240,7 +235,18 @@ export function check(c: Candidate, term: string): Status {
 export function rank(items: Candidate[], needs: Need[]) {
   const rows = items
     .map((item) => {
-      const cells = needs.map((n) => check(item, n.term));
+      const cells = needs.map((n, i) => {
+        const local = check(item, n.term);
+        if (local === "Unsupported") return local;
+        // A general encyclopedia entry can suggest a lead, but cannot establish product fit by itself.
+        if (
+          i === 0 &&
+          item.source === "Wikipedia" &&
+          (item.quotes?.[i] || local === "Supported")
+        )
+          return "Partial";
+        return item.quotes?.[i] ? "Supported" : local;
+      });
       const score = cells.reduce(
         (v, s, i) =>
           v +
@@ -282,7 +288,9 @@ export function rank(items: Candidate[], needs: Need[]) {
     needs.every(
       (n, i) =>
         !n.required ||
-        !constraints.some(([, term]) => term === n.term) ||
+        !constraints.some(
+          ([, term]) => term.toLowerCase() === n.term.toLowerCase(),
+        ) ||
         row.cells[i] === "Supported",
     ),
   );

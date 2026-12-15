@@ -87,7 +87,7 @@ export function InteractiveMatrix({
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setSelection(null);
-        window.setTimeout(() => returnFocusRef.current?.focus(), 0);
+        returnFocusRef.current?.focus();
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -413,7 +413,7 @@ export function InteractiveMatrix({
               className="close"
               onClick={() => {
                 setSelection(null);
-                window.setTimeout(() => returnFocusRef.current?.focus(), 0);
+                returnFocusRef.current?.focus();
               }}
               aria-label={t("Close evidence", "关闭证据")}
             >
@@ -435,6 +435,12 @@ export function InteractiveMatrix({
             </b>
             {statusLabel(selectedRow.cells[selection.feature] || "Unknown")}
           </div>
+          {selectedRow.quotes?.[selection.feature] && (
+            <p>
+              <strong>{t("AI matched this passage", "AI 匹配的原文")}</strong>
+              <br />“{selectedRow.quotes[selection.feature]}”
+            </p>
+          )}
           <p className="excerpt">
             {selectedRow.excerpt ||
               t("No evidence excerpt was supplied.", "未提供证据摘录。")}

@@ -1,7 +1,7 @@
 import { it, expect, vi, afterEach } from "vitest";
-import { check, parse, rank } from "../src/lib/decision";
+import { check, parse, rank, type Candidate } from "../src/lib/decision";
 import { link, search } from "../src/lib/search";
-import { schema, understand } from "../src/lib/ai";
+import { schema, understand, verify } from "../src/lib/ai";
 import { POST } from "../src/app/api/search/route";
 const cases = [
   ["免费 Windows 桌面美化工具", "live wallpaper"],
@@ -148,24 +148,20 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
-it("keeps budget constraints without assuming a free product", () => {
+it("does not force specific products or prices on offline queries", () => {
   const needs = parse(
     "I want to make an AI application but don't want to spend much on tokens",
   ).needs;
-  expect(needs.map((n) => n.term)).toEqual([
-    "LLM cost optimization",
-    "Low token cost",
-  ]);
-  expect(parse("手机和电脑自动同步复制的文字").features).toEqual([
-    "clipboard",
-    "sync",
-  ]);
+  expect(needs[0].term).toBe("ai application");
+  expect(needs.some((n) => n.term === "Free")).toBe(false);
 });
 it("uses a separate title, search query and optional features and skips AI on refinement", async () => {
   vi.stubEnv("ENABLE_GATEWAY", "1");
   vi.stubEnv("AI_GATEWAY_API_KEY", "fixture");
   let calls = 0;
   vi.stubGlobal("fetch", async (url: string) => {
+    if (String(url).endsWith("/credits"))
+      return Response.json({ balance: "4.20" });
     if (String(url).includes("ai-gateway.vercel.sh")) {
       calls++;
       return Response.json({
@@ -175,9 +171,22 @@ it("uses a separate title, search query and optional features and skips AI on re
             message: {
               content: JSON.stringify({
                 title: "跨设备剪贴板",
-                keywords: "clipboard sync",
-                features: ["clipboard", "sync"],
-                optional: ["Free"],
+                intent: "Find",
+                queries: ["clipboard sync", "shared clipboard"],
+                core: "clipboard",
+                constraints: [
+                  {
+                    term: "sync",
+                    source: "手机电脑复制粘贴",
+                    priority: "required",
+                  },
+                  { term: "Free", source: "最好免费", priority: "optional" },
+                  {
+                    term: "Cloud",
+                    source: "not present",
+                    priority: "required",
+                  },
+                ],
               }),
             },
           },
@@ -203,18 +212,20 @@ it("uses a separate title, search query and optional features and skips AI on re
   const r = await ask({});
   expect(r.title).toBe("跨设备剪贴板");
   expect(r.query).toBe("clipboard sync");
+  expect(r.needs).toHaveLength(3);
   expect(r.needs[2]).toEqual({ term: "Free", required: false });
   expect((await ask({ needs: r.needs, subject: r.title })).title).toBe(r.title);
-  expect(calls).toBe(1);
+  expect(calls).toBe(2);
 });
 it("rejects clipped or unsafe generated labels", () => {
   for (const title of ["AI powered app but don", "https://example.com"])
     expect(
       schema.safeParse({
         title,
-        keywords: "LLM",
-        features: ["LLM"],
-        optional: [],
+        intent: "Find",
+        queries: ["LLM"],
+        core: "LLM",
+        constraints: [],
       }).success,
     ).toBe(false);
 });
@@ -231,11 +242,13 @@ it("bounds source links and model output", async () => {
 it("handles invalid JSON without inventing token usage", async () => {
   vi.stubEnv("ENABLE_GATEWAY", "1");
   vi.stubEnv("AI_GATEWAY_API_KEY", "fixture");
-  vi.stubGlobal("fetch", async () =>
-    Response.json({
-      model: "fixture",
-      choices: [{ message: { content: "bad json" } }],
-    }),
+  vi.stubGlobal("fetch", async (url: string) =>
+    String(url).endsWith("/credits")
+      ? Response.json({ balance: 4 })
+      : Response.json({
+          model: "fixture",
+          choices: [{ message: { content: "bad json" } }],
+        }),
   );
   const r = await understand("test", new AbortController().signal);
   expect(r.state).toBe("Unavailable");
@@ -282,6 +295,174 @@ it("keeps a coherent budget goal when the gateway refuses access", async () => {
   );
   const data = await r.json();
   expect(data.model.state).toBe("Unavailable");
-  expect(data.title).toBe("Low-cost AI app development");
-  expect(data.needs[1].term).toBe("Low token cost");
+  expect(data.title).toContain("降低 token 成本");
+  expect(data.needs.map((n: { term: string }) => n.term)).not.toContain("Free");
+});
+function mockGateway(content: unknown, balance: unknown = "4.9", status = 200) {
+  vi.stubEnv("ENABLE_GATEWAY", "1");
+  vi.stubEnv("AI_GATEWAY_API_KEY", "fixture");
+  const models: string[] = [];
+  vi.stubGlobal("fetch", async (url: string, opts: RequestInit) => {
+    if (url.endsWith("/credits")) return Response.json({ balance });
+    models.push(JSON.parse(String(opts.body)).model);
+    if (models.length === 1 && status !== 200)
+      return new Response(null, { status });
+    return Response.json({
+      choices: [{ message: { content: JSON.stringify(content) } }],
+    });
+  });
+  return models;
+}
+const signal = new AbortController().signal;
+it.each(["0.10", "0", "8.2", null, "NaN", true])(
+  "blocks model requests with unsafe balance %s",
+  async (balance) => {
+    const calls = mockGateway({}, balance);
+    expect((await understand("a calendar", signal)).state).toBe("Budget");
+    expect(calls).toEqual([]);
+  },
+);
+it("fails over only when appropriate and protects against quota retries", async () => {
+  const plan = {
+    title: "Event planning",
+    intent: "Find",
+    queries: ["event planner"],
+    core: "event planning",
+    constraints: [],
+  };
+  const retry = mockGateway(plan, 4, 503);
+  expect((await understand("plan an event", signal)).data).toEqual(plan);
+  expect(retry).toEqual(["google/gemini-2.5-flash-lite", "openai/gpt-4o-mini"]);
+  for (const status of [401, 402, 403, 429]) {
+    const limited = mockGateway(plan, 4, status);
+    expect((await understand("plan an event", signal)).state).toBe(
+      status === 429 ? "Limited" : "Unavailable",
+    );
+    expect(limited).toHaveLength(1);
+  }
+});
+it("accepts exact semantic quotes only for the corresponding row and unresolved feature", async () => {
+  const sources: Candidate[] = [
+    item("Scheduling daily shifts. No offline mode. Free trial."),
+    item("Team rotas only."),
+  ];
+  const needs = ["shift scheduling", "Offline", "Free", "Linux"].map(
+    (term) => ({ term, required: true }),
+  );
+  mockGateway({
+    matches: [
+      { row: 0, need: 0, quote: "Scheduling daily shifts" },
+      { row: 0, need: 1, quote: "offline mode" },
+      { row: 0, need: 2, quote: "Free trial" },
+      { row: 0, need: 3, quote: "Linux compatible" },
+      { row: 1, need: 0, quote: "Scheduling daily shifts" },
+      { row: 20, need: 20, quote: "missing" },
+    ],
+  });
+  await verify(sources, needs, signal);
+  expect(sources[0].quotes).toEqual({ 0: "Scheduling daily shifts" });
+  expect(sources[1].quotes).toBeUndefined();
+  expect(rank(sources, needs).rows[0].cells).toEqual([
+    "Supported",
+    "Unsupported",
+    "Partial",
+    "Unknown",
+  ]);
+});
+it("skips the semantic check if every need already has evidence", async () => {
+  const calls = mockGateway({});
+  await verify(
+    [item("Task manager")],
+    [{ term: "task manager", required: true }],
+    signal,
+  );
+  expect(calls).toEqual([]);
+});
+it("rejects unrelated, out-of-context and misquoted passages individually", async () => {
+  const sources: Candidate[] = [
+    item(
+      "Trims silent sections. Does not offer speed controls. Handles 10 files.",
+    ),
+  ];
+  mockGateway({
+    matches: [
+      { row: 0, need: 0, quote: "Trims silent sections" },
+      { row: 0, need: 1, quote: "speed controls" },
+      { row: 0, need: 2, quote: "Handles 10 files" },
+      { row: 0, need: 3, quote: "abc" },
+      { row: 0, need: 4, quote: "Trims silent sections" },
+    ],
+  });
+  await verify(
+    sources,
+    [
+      "preserve speed",
+      "speed control",
+      "100 file processing",
+      "speech",
+      "silent section trimming",
+    ].map((term) => ({ term, required: true })),
+    signal,
+  );
+  expect(sources[0].quotes).toEqual({ 4: "Trims silent sections" });
+});
+it("keeps an encyclopedia entry as a lead, not a verified product", () => {
+  const entry = { ...item("time tracking"), source: "Wikipedia" };
+  const result = rank([entry], [{ term: "time tracking", required: true }]);
+  expect(result.decision).toBe("Potential matches");
+  expect(result.picks).toEqual([]);
+});
+it("keeps the extracted goal and reuses quotes only for unchanged excerpts on refinement", async () => {
+  vi.stubEnv("ENABLE_GATEWAY", "1");
+  vi.stubEnv("AI_GATEWAY_API_KEY", "fixture");
+  let calls = 0;
+  let title = "Detect duplicate images in personal albums";
+  vi.stubGlobal("fetch", async (url: string) => {
+    if (url.endsWith("/credits")) return Response.json({ balance: 4 });
+    if (url.endsWith("/chat/completions")) {
+      calls++;
+      const content =
+        calls === 1
+          ? {
+              title: "Photo deduplication",
+              intent: "Find",
+              core: "duplicate image detection",
+              queries: ["image deduplication", "image similarity"],
+              constraints: [],
+            }
+          : { matches: [{ row: 0, need: 0, quote: title }] };
+      return Response.json({
+        choices: [{ message: { content: JSON.stringify(content) } }],
+      });
+    }
+    return Response.json({
+      items: [],
+      query: { search: [] },
+      hits: [{ title, objectID: "77", url: null }],
+    });
+  });
+  const ask = async (needs?: unknown) =>
+    (
+      await POST(
+        new Request("http://localhost/api/search", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            q: "Find duplicates in my Android wallpaper collection",
+            ai: true,
+            needs,
+          }),
+        }),
+      )
+    ).json();
+  const initial = await ask();
+  expect(initial.needs).toEqual([
+    { term: "duplicate image detection", required: true },
+  ]);
+  expect(initial.rows[0].quotes[0]).toBe(title);
+  const revised = [...initial.needs, { term: "Offline", required: false }];
+  expect((await ask(revised)).rows[0].quotes[0]).toBe(title);
+  title = "No duplicate image detection";
+  expect((await ask(initial.needs)).rows).toEqual([]);
+  expect(calls).toBe(2);
 });

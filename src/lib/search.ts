@@ -247,24 +247,14 @@ if (process.env.BRAVE_API_KEY)
         date: date(),
       }));
   };
-export async function search(query: string, signal: AbortSignal, core = query) {
+export async function search(
+  query: string,
+  signal: AbortSignal,
+  core = query,
+  alternative?: string,
+) {
   const status: Record<string, string> = {};
-  const alternate: Record<string, string> = {
-    "video editor": "video editing",
-    "screen recorder": "screen recording",
-    "image editor": "photo editor",
-    "task manager": "todo list",
-    "PDF editor": "edit PDF",
-    "note taking": "notes app",
-  };
-  const fallback =
-    query !== core
-      ? core
-      : core.trim().split(/\s+/).length > 2
-        ? core.split(/\s+/).slice(0, 2).join(" ")
-        : Object.hasOwn(alternate, core)
-          ? alternate[core]
-          : "";
+  const fallback = alternative ?? (query !== core ? core : "");
   let retried = false;
   const groups = await Promise.all(
     Object.entries(providers).map(async ([name, load]) => {
@@ -273,8 +263,9 @@ export async function search(query: string, signal: AbortSignal, core = query) {
         const rows = await load(query, deadline);
         if (
           fallback &&
+          fallback !== query &&
           !deadline.aborted &&
-          !rows.some((row) => check(row, core) === "Supported")
+          rows.filter((row) => check(row, core) === "Supported").length < 2
         ) {
           retried = true;
           try {
@@ -323,5 +314,9 @@ export async function search(query: string, signal: AbortSignal, core = query) {
     seen.add(key);
     return true;
   });
-  return { items, status, fallback: retried ? fallback : undefined };
+  return {
+    items: items.map((item) => ({ ...item })),
+    status,
+    fallback: retried ? fallback : undefined,
+  };
 }

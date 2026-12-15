@@ -21,7 +21,12 @@ try {
   const r = await (await response).json();
   console.log(r.title, r.needs, r.model.state, r.model.proof);
   if (process.env.TEST_GATEWAY) assert.equal(r.model.state, "Gateway");
-  assert.match(r.title, /cost|budget|cheap|afford|econom|efficient|low/i);
+  assert.match(
+    r.title,
+    /cost|budget|cheap|afford|econom|efficient|low|spend|token/i,
+  );
+  assert.doesNotMatch(r.title, /\b(but|don|and|with|to)$/i);
+  assert(!r.needs.some((n) => n.term.toLowerCase() === "free"));
   assert.equal(await page.locator(".intent strong").innerText(), r.title);
   await page.getByText("Copy build prompt", { exact: true }).click();
   await page.getByText("Copied", { exact: true }).waitFor();

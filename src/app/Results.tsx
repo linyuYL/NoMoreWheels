@@ -81,9 +81,6 @@ export function Results({
     "Beginner friendly": "适合新手",
     "No watermark": "无水印",
     Team: "团队使用",
-    "Low token cost": "低 Token 成本",
-    "Low-cost AI app development": "低成本 AI 应用开发",
-    "LLM cost optimization": "大模型成本优化",
     "Web based": "网页端",
     "live wallpaper": "动态壁纸",
     "idea validation": "创意验证",
@@ -198,7 +195,16 @@ export function Results({
           "\n" +
           x.excerpt +
           "\n" +
-          x.cells.map((c, i) => "- " + r.needs[i].term + " — " + c).join("\n"),
+          x.cells
+            .map(
+              (c, i) =>
+                "- " +
+                r.needs[i].term +
+                " — " +
+                c +
+                (x.quotes?.[i] ? " · “" + x.quotes[i] + "”" : ""),
+            )
+            .join("\n"),
       ),
       prompt,
     ].join("\n\n");
@@ -223,7 +229,6 @@ export function Results({
   }
   return (
     <article>
-      {r.query === "idea validation" && <p>Well... this is awkward.</p>}
       <div className="verdict" data-state={r.decision}>
         {subject && (
           <p className="intent">
@@ -307,9 +312,10 @@ export function Results({
             )}
           </p>
         )}
-        {r.fallback && (
+        {r.query && (
           <p>
-            {t("Also searched for ", "已补充检索 ")}“{r.fallback}”
+            {t("Search terms", "检索词")} ·{" "}
+            {[r.query, r.fallback].filter(Boolean).join(" / ")}
           </p>
         )}
         <small>
@@ -321,6 +327,52 @@ export function Results({
             t(" · Official excerpts", " · 官方摘录")}
         </small>
         {r.model.proof && <ModelBadge proof={r.model.proof} />}
+        {r.evidence?.proof && (
+          <small>
+            {t("AI evidence review", "AI 原文核对")} ·{" "}
+            {r.rows.reduce((n, x) => n + Object.keys(x.quotes ?? {}).length, 0)}{" "}
+            {t("cited matches", "项附原文的匹配")}
+          </small>
+        )}
+        {r.evidence?.state === "Unavailable" && (
+          <small>
+            {t(
+              "Evidence review unavailable. Showing keyword matches.",
+              "原文核对暂不可用，显示关键词匹配。",
+            )}
+          </small>
+        )}
+        {(r.model.state === "Budget" || r.evidence?.state === "Budget") && (
+          <small>
+            {t(
+              "Credit guard active. Remaining analysis uses local rules.",
+              "已启用额度保护，后续分析使用本地规则。",
+            )}
+          </small>
+        )}
+        {(r.model.state === "Limited" || r.evidence?.state === "Limited") && (
+          <small>
+            {t(
+              "AI rate limit reached. Using local matching. Try again later.",
+              "AI 请求已限流，当前使用本地匹配，请稍后重试。",
+            )}
+          </small>
+        )}
+        {!!r.model.data?.constraints?.length && (
+          <details>
+            <summary>
+              {t("How requirements were interpreted", "查看需求拆解依据")}
+            </summary>
+            {r.model.data.constraints.map(({ term, priority, source }, i) => (
+              <p key={i}>
+                {priority === "required"
+                  ? t("Required", "必选")
+                  : t("Optional", "可选")}{" "}
+                · {tr(term)} ← “{source}”
+              </p>
+            ))}
+          </details>
+        )}
         {r.model.state === "Unavailable" && (
           <p>
             <small>
@@ -447,8 +499,8 @@ export function Results({
           <p>
             <small>
               {t(
-                "Supported = explicit wording or recognized license. Partial = overlapping terms. Unknown = missing evidence. Unsupported = explicit conflict.",
-                "支持表示原文命中或许可证符合。部分匹配表示部分词重合。未知表示缺少证据。不支持表示明确冲突。",
+                "Supported = direct or semantic evidence or recognized license. Partial = overlapping terms. Unknown = missing evidence. Unsupported = explicit conflict.",
+                "支持表示原文直接命中、语义匹配或许可证符合。部分匹配表示部分词重合。未知表示缺少证据。不支持表示明确冲突。",
               )}
             </small>
           </p>
