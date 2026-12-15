@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { headers as requestHeaders } from "next/headers";
 import { check, type Candidate, type Need } from "./decision";
 
 const endpoint = "https://ai-gateway.vercel.sh/v1";
@@ -57,7 +58,11 @@ async function analyze<T>(
   models: string[],
 ): Promise<Analysis<T>> {
   if (process.env.ENABLE_GATEWAY !== "1") return { state: "Off" };
-  const key = process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN;
+  const key =
+    process.env.AI_GATEWAY_API_KEY ||
+    (process.env.VERCEL_ENV && process.env.VERCEL_ENV !== "development"
+      ? (await requestHeaders()).get("x-vercel-oidc-token")
+      : process.env.VERCEL_OIDC_TOKEN);
   if (!key) return { state: "Unavailable" };
   const headers = {
     Authorization: "Bearer " + key,

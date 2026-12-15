@@ -313,7 +313,19 @@ function mockGateway(content: unknown, balance: unknown = "4.9", status = 200) {
   });
   return models;
 }
+vi.mock("next/headers", () => ({
+  headers: async () => new Headers({ "x-vercel-oidc-token": "fixture" }),
+}));
 const signal = new AbortController().signal;
+it("uses the Vercel request identity in production without a static key", async () => {
+  vi.stubEnv("VERCEL_ENV", "production");
+  vi.stubEnv("AI_GATEWAY_API_KEY", "");
+  vi.stubEnv("VERCEL_OIDC_TOKEN", "");
+
+  vi.stubEnv("ENABLE_GATEWAY", "1");
+  vi.stubGlobal("fetch", async () => Response.json({ balance: "0.01" }));
+  expect((await understand("test", signal)).state).toBe("Budget");
+});
 it.each(["0.10", "0", "8.2", null, "NaN", true])(
   "blocks model requests with unsafe balance %s",
   async (balance) => {
