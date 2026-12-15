@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { createHash } from "node:crypto";
-import { parse, rank } from "../../../lib/decision";
+import { parse, rank, type Need } from "../../../lib/decision";
 import { search } from "../../../lib/search";
 import { understand } from "../../../lib/ai";
 import { allowed, body } from "../../../lib/guard";
@@ -8,6 +8,7 @@ const input = z.object({
   q: z.string().trim().min(2).max(500),
   ai: z.boolean().default(false),
   refresh: z.boolean().default(false),
+  subject: z.string().trim().max(65).optional(),
   needs: z
     .array(
       z.object({
@@ -20,7 +21,7 @@ const input = z.object({
     .optional(),
 });
 async function run(
-  { q, ai, needs }: z.infer<typeof input>,
+  { q, ai, needs, subject }: z.infer<typeof input>,
   signal: AbortSignal,
 ) {
   const base = parse(q);
@@ -32,12 +33,7 @@ async function run(
   const terms =
     needs ??
     (model.data
-      ? [
-          ...new Set([
-            ...model.data.features,
-            ...base.needs.slice(base.features.length).map((x) => x.term),
-          ]),
-        ].map((term) => ({ term, required: true }))
+      ? mergeTerms(model.data, base.needs.slice(base.features.length))
       : base.needs);
   const core =
     !needs && !model.data && !base.features.length
@@ -65,6 +61,13 @@ async function run(
     result.decision = "Search unavailable";
   return {
     query,
+    title:
+      model.data?.title ??
+      (needs && subject
+        ? subject
+        : core === "LLM cost optimization"
+          ? "Low-cost AI app development"
+          : core),
     needs: core ? terms : [],
     intent: base.intent,
     model,
@@ -73,6 +76,20 @@ async function run(
     offline,
     ...result,
   };
+}
+function mergeTerms(
+  data: { features: string[]; optional: string[] },
+  limits: Need[],
+) {
+  const map = new Map<string, Need>();
+  for (const term of data.features)
+    map.set(term.toLowerCase(), { term, required: true });
+  for (const limit of limits) map.set(limit.term.toLowerCase(), limit);
+  for (const term of data.optional) {
+    if (term.toLowerCase() !== data.features[0].toLowerCase())
+      map.set(term.toLowerCase(), { term, required: false });
+  }
+  return [...map.values()].slice(0, 20);
 }
 const cache = new Map<
   string,

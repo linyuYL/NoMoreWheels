@@ -67,12 +67,29 @@ const constraints: [RegExp, string][] = [
   [/\bteams?\b|团队/i, "Team"],
 ];
 export function parse(q: string) {
+  const budget =
+    /token|令牌|大模型|llm/i.test(q) &&
+    /cost|money|spend|cheap|budget|afford|省钱|预算|成本|费用|便宜|花钱/i.test(
+      q,
+    );
   const features = topics
     .filter(([pattern]) => pattern.test(q))
     .map(([, term]) => term);
   const limits = constraints
     .filter(([pattern]) => pattern.test(q))
     .map(([, term]) => term);
+  if (budget) {
+    if (!features.length) features.push("LLM cost optimization");
+    limits.push("Low token cost");
+  }
+  if (
+    /复制|粘贴|copy|paste/i.test(q) &&
+    /手机|phone|device/i.test(q) &&
+    !features.includes("clipboard")
+  ) {
+    features.unshift("clipboard");
+    if (!features.includes("sync")) features.push("sync");
+  }
   const words =
     q
       .toLowerCase()
@@ -89,10 +106,21 @@ export function parse(q: string) {
             .includes(w),
       ) ?? [];
   if (!features.length) {
-    const name = words.slice(0, 4).join(" ");
+    const name = words
+      .join(" ")
+      .split(/\s+(?:but|don|without|because|however|while|who|which)\b/)[0]
+      .trim();
     if (/替代|alternative/i.test(q))
       features.push(name ? name.slice(0, 53) + " alternative" : "alternatives");
-    else if (name) features.push(name.slice(0, 65));
+    else if (name)
+      features.push(
+        name.length <= 65
+          ? name
+          : name
+              .slice(0, 66)
+              .replace(/\s+\S*$/, "")
+              .slice(0, 65),
+      );
   }
   return {
     intent: /build|开发|创意/i.test(q)
@@ -115,6 +143,11 @@ function escapeRegex(s: string) {
   return s.replace(/[.*+?^$()|[\]\\]/g, "\\$&");
 }
 const aliases: Record<string, string> = {
+  "LLM cost optimization":
+    "(?:llm|token|inference|ai)[ -]cost(?:s| optimization| reduction)?|token (?:saving|optimization)|reduce (?:your )?token usage",
+  "Low token cost":
+    "low[ -]cost inference|cheap(?:er)? (?:llm|inference)|reduce[sd]? (?:your )?(?:llm|token|inference) costs?",
+  "Web based": "web[ -]based|in[ -]browser|web app|no installation",
   assistant: "assistant|copilot|agent",
   "Open source": "open[ -]source",
   "PDF editor": "pdf[ -]edit(?:or|ing)|edit(?:ing)? (?:a )?pdf",

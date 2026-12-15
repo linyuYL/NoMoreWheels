@@ -60,7 +60,7 @@ export default function Home() {
     [busy, loading] = useState(false),
     [error, alert] = useState(""),
     [panel, open] = useState(""),
-    [ai, toggle] = useState(false);
+    [ai, toggle] = useState(process.env.NEXT_PUBLIC_AI_AVAILABLE === "yes");
   const [history, save] = useState<string[]>([]),
     [bookmarks, mark] = useState<Record<string, Report>>({});
   const controller = useRef<AbortController | null>(null),
@@ -138,7 +138,16 @@ export default function Home() {
       const r = await fetch("/api/search", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ q: text, needs, ai, refresh }),
+        body: JSON.stringify({
+          q: text,
+          needs,
+          ai,
+          refresh,
+          subject:
+            needs && needs[0]?.term === report?.needs[0]?.term
+              ? report?.title
+              : undefined,
+        }),
         signal: request.signal,
       });
       if (!r.ok) throw Error(String(r.status));
@@ -255,7 +264,7 @@ export default function Home() {
                   disabled={busy}
                   onChange={(e) => toggle(e.target.checked)}
                 />{" "}
-                Nebius AI
+                {t("AI via Vercel", "AI 解析 · Vercel")}
               </label>
             ) : (
               <small style={{ marginRight: "auto" }}>
@@ -383,8 +392,8 @@ export default function Home() {
               <h2>{t("Privacy & sources", "隐私与来源")}</h2>
               <p>
                 {t(
-                  "Your text goes to this server. Derived terms may contain your words and go to public search APIs. Enabling configured Nebius sends the full request to the model. Omit secrets.",
-                  "需求发送至本站服务端，提取的词可能包含原文并发送到搜索接口。启用已配置的 Nebius 会发送完整需求。请勿输入机密。",
+                  "Search terms go to public search APIs. With AI enabled, your full query goes to a model via Vercel AI Gateway. Omit secrets.",
+                  "检索词会发送到公开搜索接口。开启 AI 解析时，完整问题会通过 Vercel AI Gateway 发送给模型。请勿输入机密。",
                 )}
               </p>
               <p>

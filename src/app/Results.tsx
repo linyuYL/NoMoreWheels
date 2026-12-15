@@ -12,11 +12,11 @@ import type { Report } from "./api/search/route";
 import type { Need } from "../lib/decision";
 import type { Proof } from "../lib/ai";
 type Translate = (en: string, cn: string) => string;
-function NebiusModelBadge({ proof: p }: { proof: Proof }) {
+function ModelBadge({ proof: p }: { proof: Proof }) {
   return (
     <p>
-      Powered by Nebius · {p.model} · {p.ms} ms · {p.rate ?? "unavailable"}{" "}
-      tok/s · ↑ {p.input ?? "unavailable"} ↓ {p.output ?? "unavailable"}
+      AI · {p.model} · {p.ms} ms · {p.rate ?? "unavailable"} tok/s · ↑{" "}
+      {p.input ?? "unavailable"} ↓ {p.output ?? "unavailable"}
     </p>
   );
 }
@@ -81,6 +81,10 @@ export function Results({
     "Beginner friendly": "适合新手",
     "No watermark": "无水印",
     Team: "团队使用",
+    "Low token cost": "低 Token 成本",
+    "Low-cost AI app development": "低成本 AI 应用开发",
+    "LLM cost optimization": "大模型成本优化",
+    "Web based": "网页端",
     "live wallpaper": "动态壁纸",
     "idea validation": "创意验证",
     clipboard: "剪贴板",
@@ -168,7 +172,9 @@ export function Results({
           "没有核实到匹配项，请尝试具体工具类别或英文关键词。",
         ),
   };
+  const subject = r.title ? tr(r.title) : tr(r.needs[0]?.term ?? "");
   const prompt =
+    (subject ? "Project: " + subject + "\n" : "") +
     "Prototype the smallest workflow for " +
     r.needs
       .map((n) => n.term + (n.required ? " (required)" : " (optional)"))
@@ -178,7 +184,8 @@ export function Results({
     ". Verify unknowns first, document gaps, then implement only missing features and test every requirement.";
   function download(json: boolean) {
     const md = [
-      "# " + title + " " + r.picks.join(", "),
+      "# " + subject,
+      title + " " + r.picks.join(", "),
       reasons[r.decision],
       ...r.rows.map(
         (x) =>
@@ -218,6 +225,11 @@ export function Results({
     <article>
       {r.query === "idea validation" && <p>Well... this is awkward.</p>}
       <div className="verdict" data-state={r.decision}>
+        {subject && (
+          <p className="intent">
+            {t("Looking for", "需求理解")} · <strong>{subject}</strong>
+          </p>
+        )}
         <div className="verdict-label">
           <ResultIcon />
           {title}
@@ -308,13 +320,13 @@ export function Results({
           {r.rows.some((x) => x.source === "Official") &&
             t(" · Official excerpts", " · 官方摘录")}
         </small>
-        {r.model.proof && <NebiusModelBadge proof={r.model.proof} />}
+        {r.model.proof && <ModelBadge proof={r.model.proof} />}
         {r.model.state === "Unavailable" && (
           <p>
             <small>
               {t(
-                "Rule-based analysis · Nebius off or unavailable",
-                "规则分析 · Nebius 已关闭或不可用",
+                "AI unavailable. Using keyword analysis.",
+                "AI 暂不可用，已切换到关键词解析。",
               )}
             </small>
           </p>

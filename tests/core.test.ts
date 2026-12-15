@@ -148,19 +148,89 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
+it("keeps budget constraints without assuming a free product", () => {
+  const needs = parse(
+    "I want to make an AI application but don't want to spend much on tokens",
+  ).needs;
+  expect(needs.map((n) => n.term)).toEqual([
+    "LLM cost optimization",
+    "Low token cost",
+  ]);
+  expect(parse("手机和电脑自动同步复制的文字").features).toEqual([
+    "clipboard",
+    "sync",
+  ]);
+});
+it("uses a separate title, search query and optional features and skips AI on refinement", async () => {
+  vi.stubEnv("ENABLE_GATEWAY", "1");
+  vi.stubEnv("AI_GATEWAY_API_KEY", "fixture");
+  let calls = 0;
+  vi.stubGlobal("fetch", async (url: string) => {
+    if (String(url).includes("ai-gateway.vercel.sh")) {
+      calls++;
+      return Response.json({
+        model: "mock",
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                title: "跨设备剪贴板",
+                keywords: "clipboard sync",
+                features: ["clipboard", "sync"],
+                optional: ["Free"],
+              }),
+            },
+          },
+        ],
+      });
+    }
+    return Response.json({ hits: [], items: [], query: { search: [] } });
+  });
+  const ask = async (extra: object) =>
+    (
+      await POST(
+        new Request("http://localhost/api/search", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            q: "手机电脑复制粘贴，最好免费",
+            ai: true,
+            ...extra,
+          }),
+        }),
+      )
+    ).json();
+  const r = await ask({});
+  expect(r.title).toBe("跨设备剪贴板");
+  expect(r.query).toBe("clipboard sync");
+  expect(r.needs[2]).toEqual({ term: "Free", required: false });
+  expect((await ask({ needs: r.needs, subject: r.title })).title).toBe(r.title);
+  expect(calls).toBe(1);
+});
+it("rejects clipped or unsafe generated labels", () => {
+  for (const title of ["AI powered app but don", "https://example.com"])
+    expect(
+      schema.safeParse({
+        title,
+        keywords: "LLM",
+        features: ["LLM"],
+        optional: [],
+      }).success,
+    ).toBe(false);
+});
 it("bounds source links and model output", async () => {
   expect(link("javascript:alert(1)")).toBeUndefined();
   expect(link("https://localhost")).toBeUndefined();
   expect(link("https://github.com")).toBe("https://github.com/");
   expect(schema.safeParse({ features: "invalid" }).success).toBe(false);
-  vi.stubEnv("NEBIUS_API_KEY", "");
+  vi.stubEnv("ENABLE_GATEWAY", "0");
   expect(
     (await understand("OCR", new AbortController().signal)).proof,
   ).toBeUndefined();
 });
 it("handles invalid JSON without inventing token usage", async () => {
-  vi.stubEnv("NEBIUS_API_KEY", "fixture");
-  vi.stubEnv("NEBIUS_MODEL_ID", "fixture");
+  vi.stubEnv("ENABLE_GATEWAY", "1");
+  vi.stubEnv("AI_GATEWAY_API_KEY", "fixture");
   vi.stubGlobal("fetch", async () =>
     Response.json({
       model: "fixture",
@@ -195,4 +265,23 @@ it("checks request limits and repeat queries", async () => {
   expect((await ask("x".repeat(501))).status).toBe(400);
   expect((await (await ask("OCR")).json()).cached).toBe(false);
   expect((await (await ask("OCR")).json()).cached).toBe(true);
+});
+it("keeps a coherent budget goal when the gateway refuses access", async () => {
+  vi.stubEnv("ENABLE_GATEWAY", "1");
+  vi.stubEnv("AI_GATEWAY_API_KEY", "fixture");
+  vi.stubGlobal("fetch", async () => new Response(null, { status: 403 }));
+  const r = await POST(
+    new Request("http://localhost/api/search", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        q: "想开发 AI 应用，尽量降低 token 成本",
+        ai: true,
+      }),
+    }),
+  );
+  const data = await r.json();
+  expect(data.model.state).toBe("Unavailable");
+  expect(data.title).toBe("Low-cost AI app development");
+  expect(data.needs[1].term).toBe("Low token cost");
 });
