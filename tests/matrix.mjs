@@ -14,7 +14,9 @@ const rows = [
   name: ["Amber", "Birch", "Cedar", "Delta"][i],
   url: "https://example.com/" + i,
   source: "GitHub",
-  excerpt: i ? "Test excerpt " + i : "",
+  excerpt: i
+    ? "Test excerpt " + i + (i === 3 ? " Windows open source" : "")
+    : "",
   date: "2026-12-13",
   stars: 11,
   cells: data.map((j) => states[j]),
@@ -23,6 +25,10 @@ const rows = [
 const browser = await chromium.launch({ channel: "msedge" });
 try {
   const p = await browser.newPage();
+  let searches = 0;
+  p.on("request", (r) => {
+    if (r.url().endsWith("/api/search")) searches++;
+  });
   p.on("pageerror", (e) => console.error(e.message));
   await p.route("**/api/search", (r) =>
     r.fulfill({
@@ -59,6 +65,24 @@ try {
   const sliders = p.locator(".priorities input");
   const result = p.locator(".priorities output");
   assert.match(await result.innerText(), /Birch/);
+  const quick = p.locator(".quick");
+  await sliders.first().fill("65");
+  await quick.locator("select").selectOption("Windows");
+  assert.deepEqual(await names(), ["Delta"]);
+  assert.match(await result.innerText(), /Delta/);
+  await quick.getByLabel("Open source").check();
+  await quick.getByLabel("Offline").check();
+  assert.match(await result.innerText(), /No visible/);
+  await quick.getByLabel("Confirmed only").uncheck();
+  assert.deepEqual(await names(), ["Birch", "Delta", "Amber"]);
+  await quick.getByLabel("Confirmed only").check();
+  await p.locator(".empty button").click();
+  assert.equal(await sliders.first().inputValue(), "65");
+  await quick.getByLabel("Free").check();
+  assert.deepEqual(await names(), ["Birch"]);
+  await quick.locator("button").click();
+  assert.equal(searches, 1);
+  await sliders.first().fill("100");
   for (let i = 0; i < 3; i++) await sliders.nth(i).fill("0");
   assert.match(await result.innerText(), /Delta/);
   assert.equal((await names()).at(-1), "Cedar");

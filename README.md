@@ -1,10 +1,10 @@
 # NoMoreWheels
 
-[Try the live V3](https://nomorewheels.vercel.app) · [Changelog](CHANGELOG.md)
+[Try the live V4](https://nomorewheels.vercel.app) · [Changelog](CHANGELOG.md)
 
 Stop reinventing the wheel. Describe a software need, review source excerpts, and decide what to reuse.
 
-V3 separates must-haves from preferences in English and Chinese. Review the original wording behind each condition, open a matrix cell to check its source, and adjust weights to see how the ranking changes.
+Filter the comparison by platform, offline use, price and open-source status. Adjust weights to rank the visible candidates. Clear filters to restore the full shortlist without losing your weights.
 
 Local keyword search works without credentials. For optional Gemini analysis through Vercel AI Gateway, see [setup and credit safeguards](docs/API.md) and [privacy](docs/PRIVACY.md).
 

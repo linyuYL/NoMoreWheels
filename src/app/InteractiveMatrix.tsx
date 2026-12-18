@@ -5,6 +5,7 @@ import type { Report as MatrixReport } from "./api/search/route";
 import type { Status as CellStatus } from "../lib/decision";
 import "./matrix.css";
 import { simulate } from "./simulator";
+import { check } from "../lib/decision";
 export type InteractiveMatrixProps = {
   report: MatrixReport;
   t: (en: string, zh: string) => string;
@@ -35,6 +36,9 @@ export function InteractiveMatrix({
   const [weights, setWeights] = useState<number[] | null>(null);
   const [sortByCoverage, setSortByCoverage] = useState(false);
   const [hideConflicts, setHideConflicts] = useState(false);
+  const [platform, setPlatform] = useState("");
+  const [filters, setFilters] = useState<string[]>([]);
+  const [strict, setStrict] = useState(true);
   const [hiddenColumns, setHiddenColumns] = useState<Set<string>>(new Set());
   const [selection, setSelection] = useState<Selection>(null);
   const [announcement, setAnnouncement] = useState("");
@@ -46,29 +50,44 @@ export function InteractiveMatrix({
   );
   const coverage = (row: MatrixReport["rows"][number]) =>
     requiredIndexes.filter((i) => row.cells[i] === "Supported").length;
+  const active = platform ? [platform, ...filters] : filters;
+  const candidates = report.rows
+    .map((row) => {
+      const checks = active.map((term) => {
+        const index = report.needs.findIndex(
+          (n) => n.term.toLowerCase() === term.toLowerCase(),
+        );
+        return { term, status: row.cells[index] ?? check(row, term) };
+      });
+      return { row, checks };
+    })
+    .filter(
+      ({ row, checks }) =>
+        !hiddenColumns.has(row.url) &&
+        (!hideConflicts ||
+          requiredIndexes.every((i) => row.cells[i] !== "Unsupported")) &&
+        checks.every(({ status }) =>
+          strict ? status === "Supported" : status !== "Unsupported",
+        ),
+    );
   const ranking =
     weights &&
     simulate(
-      report.rows,
+      candidates.map(({ row }) => row),
       report.needs.map((n) => n.required),
       weights,
     );
-  const orderedRows = report.rows.map((row) => ({
+  const visibleRows = candidates.map(({ row, checks }) => ({
     row,
+    checks,
     count: coverage(row),
     fit: ranking?.find((x) => x.url === row.url),
   }));
   if (ranking)
-    orderedRows.sort(
+    visibleRows.sort(
       (a, b) => ranking.indexOf(a.fit!) - ranking.indexOf(b.fit!),
     );
-  else if (sortByCoverage) orderedRows.sort((a, b) => b.count - a.count);
-  const visibleRows = orderedRows.filter(
-    ({ row }) =>
-      !hiddenColumns.has(row.url) &&
-      (!hideConflicts ||
-        requiredIndexes.every((i) => row.cells[i] !== "Unsupported")),
-  );
+  else if (sortByCoverage) visibleRows.sort((a, b) => b.count - a.count);
   const best = visibleRows[0]?.fit;
   const leaders = visibleRows.filter(
     ({ fit }) => fit && !fit.conflict && fit.score === best?.score,
@@ -105,12 +124,18 @@ export function InteractiveMatrix({
       return next;
     });
   };
-  const reset = () => {
-    setSelection(null);
-    setWeights(null);
+  const clearFilters = () => {
     setSortByCoverage(false);
+    setSelection(null);
+    setPlatform("");
+    setFilters([]);
+    setStrict(true);
     setHideConflicts(false);
     setHiddenColumns(new Set());
+  };
+  const reset = () => {
+    clearFilters();
+    setWeights(null);
     setAnnouncement(
       t("Original order and filters restored", "已恢复原始顺序和筛选"),
     );
@@ -132,6 +157,72 @@ export function InteractiveMatrix({
         "NoMoreWheels 需求矩阵",
       )}
     >
+      <div
+        className="quick"
+        role="group"
+        aria-label={t("Quick filters", "快捷筛选")}
+        onChange={() => setSelection(null)}
+      >
+        <div>
+          <strong>{t("Quick filters", "快捷筛选")}</strong>
+          <span aria-live="polite">
+            {visibleRows.length} / {report.rows.length} {t("shown", "个可见")}
+          </span>
+          <button onClick={clearFilters}>
+            {t("Clear filters", "清除筛选")}
+          </button>
+        </div>
+        <div>
+          <label>
+            {t("Platform", "运行平台")}
+            <select
+              value={platform}
+              onChange={(e) => setPlatform(e.target.value)}
+            >
+              <option value="">{t("All platforms", "全部平台")}</option>
+              {["Windows", "macOS", "Linux", "Android", "iOS", "Web based"].map(
+                (os) => (
+                  <option key={os} value={os}>
+                    {os === "Web based" ? "Web" : os}
+                  </option>
+                ),
+              )}
+            </select>
+          </label>
+          {["Offline", "Free", "Open source"].map((term) => (
+            <label key={term}>
+              <input
+                type="checkbox"
+                checked={filters.includes(term)}
+                onChange={(e) =>
+                  setFilters(
+                    e.target.checked
+                      ? [...filters, term]
+                      : filters.filter((x) => x !== term),
+                  )
+                }
+              />
+              {translateTerm(term)}
+            </label>
+          ))}
+        </div>
+        <div>
+          <label>
+            <input
+              type="checkbox"
+              checked={strict}
+              onChange={(e) => setStrict(e.target.checked)}
+            />
+            {t("Confirmed only", "仅看已确认支持")}
+          </label>
+          <small>
+            {t(
+              "Uncheck to include partial and unknown matches. Weights apply to visible results.",
+              "取消勾选可保留部分匹配和未知项。权重排名仅计算可见候选。",
+            )}
+          </small>
+        </div>
+      </div>
       <div
         className="toolbar"
         role="group"
@@ -277,7 +368,7 @@ export function InteractiveMatrix({
                   {report.needs.length} {t("signals", "项")}
                 </small>
               </th>
-              {visibleRows.map(({ row, count, fit }) => (
+              {visibleRows.map(({ row, count, fit, checks }) => (
                 <th key={row.url}>
                   <div className="candidate-head">
                     <a
@@ -296,6 +387,11 @@ export function InteractiveMatrix({
                       ×
                     </button>
                   </div>
+                  {checks.map(({ term, status }) => (
+                    <small key={term}>
+                      {translateTerm(term)} · {statusLabel(status)}
+                    </small>
+                  ))}
                   {fit && (
                     <strong>
                       {fit.conflict
@@ -376,7 +472,7 @@ export function InteractiveMatrix({
               "恢复隐藏列或重置筛选以继续。",
             )}
           </span>
-          <button className="control" onClick={reset}>
+          <button className="control" onClick={clearFilters}>
             {t("Restore all candidates", "恢复所有候选")}
           </button>
         </div>

@@ -1,3 +1,47 @@
+.matrix .quick {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 14px 16px;
+  margin-bottom: 16px;
+  background: #fffdf8;
+}
+.matrix .quick div,
+.matrix .quick label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}
+.matrix .quick div + div {
+  margin-top: 12px;
+}
+.matrix .quick label {
+  gap: 6px;
+  cursor: pointer;
+}
+.matrix .quick select {
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--paper);
+  font: inherit;
+  color: inherit;
+}
+.matrix .quick button {
+  margin-left: auto;
+  color: #884900;
+  text-decoration: underline;
+}
+.matrix .quick span,
+.matrix .quick small {
+  color: #655e51;
+  font-size: 13px;
+}
+.matrix .quick input {
+  accent-color: #e68400;
+  width: 16px;
+  height: 16px;
+}
 .matrix {
   --ivory: #f4efdf;
   --paper: #fbf8ef;

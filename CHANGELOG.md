@@ -1,5 +1,9 @@
 # Changelog
 
+## Merry Shipmas V4 · 2026-12-18
+
+Filter by platform, offline use, free access and open-source status without another search. Include uncertain matches optionally. The decision simulator ranks visible candidates and preserves weights when filters are cleared.
+
 ## Merry Shipmas V3 · 2026-12-15
 
 - Extract the goal, required conditions and preferences with Gemini 2.5 Flash-Lite. Preserve the project title across reports, exports and build prompts.
